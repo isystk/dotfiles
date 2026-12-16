@@ -42,6 +42,8 @@ DANGEROUS_PATTERNS=(
   'git[[:space:]]+checkout[[:space:]]+-[bB]([[:space:]]|$)'
   'git[[:space:]]+switch([[:space:]]|$)'
   'git[[:space:]]+branch[[:space:]]+[^-[:space:]]'
+  'git[[:space:]]+branch[[:space:]]+(-[cCmMft]|--copy|--move|--force|--track)([[:space:]]|$)'
+  'git[[:space:]]+worktree[[:space:]]+add([[:space:]]|$)'
 )
 
 for PATTERN in "${DANGEROUS_PATTERNS[@]}"; do
@@ -49,6 +51,7 @@ for PATTERN in "${DANGEROUS_PATTERNS[@]}"; do
     # stderr へのメッセージは Claude Code のログに表示される
     echo "Guard: 危険なコマンドパターンを検出したため実行をブロックしました: $COMMAND" >&2
     echo "Guard: パターン: $PATTERN" >&2
+    echo "Guard: この操作は別のコマンドで回避せず、必要ならユーザーに実行を依頼すること（ブランチの作成・切替はユーザーが行う運用）" >&2
     exit 2
   fi
 done

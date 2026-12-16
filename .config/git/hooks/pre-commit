@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# mise のツール（gitleaks 等）を、Fork など非ログインシェルから起動された場合でも見つけられるようにする
+export PATH="$HOME/.local/share/mise/shims:$PATH"
+
 # メールアドレスのチェック
 CURRENT_EMAIL=$(git config user.email)
 if [ -n "$ALLOWED_EMAIL" ]; then

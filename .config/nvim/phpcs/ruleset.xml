@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<ruleset name="UnusedVariableOnly">
+  <description>未使用変数だけを検出するローカル専用ruleset（nvim-lint用）</description>
+  <rule ref="SlevomatCodingStandard.Variables.UnusedVariable"/>
+</ruleset>

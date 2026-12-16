@@ -110,7 +110,7 @@ git grep -i -E '(mysql|postgres|postgresql|mongodb|mongodb\+srv|redis|amqp)://[a
 ##### ⚠️ パスワード・シークレットの値直接代入（誤検知防止パターン）
 単なる変数名ではなく、引用符で囲まれた定数値が代入されているケースを検出します。
 ```bash
-git grep -i -E '(password|secret|api_key|access_key)\s*[:=]\s*[\'\"][^\'\"]{4,}[\'\"]'
+git grep -i -E "(password|secret|api_key|access_key)\s*[:=]\s*['\"][^'\"]{4,}['\"]"
 ```
 
 ---

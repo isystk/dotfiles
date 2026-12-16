@@ -118,7 +118,6 @@ sudo apt update && sudo apt install -y zsh fzy git-lfs ripgrep
 │   ├── ai-cli/           # AI CLI設定 (settings.json=プロバイダ/ルーティング, templates/=プロンプト)
 │   ├── gh/               # GitHub CLI
 │   ├── git/              # Git設定 (hooks)
-│   ├── marp/             # Marpスライド設定
 │   ├── mise/             # Mise (config.toml)
 │   ├── nvim/             # Neovim設定
 │   ├── voicevox/         # VOICEVOX読み辞書設定

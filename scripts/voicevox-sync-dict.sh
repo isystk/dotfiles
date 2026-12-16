@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 概要: 読み辞書（"- 表記 → よみ" 形式。既定は reading_dict.txt と tts_dict.txt）を VOICEVOX エンジンのユーザー辞書へ登録する
 #       既存の同一表記は更新、無ければ追加（冪等）。アクセントは平板(0)で登録する。
+#       行末に "@優先度"（0〜10）を付けると優先度を指定できる（例: "- 値 → あたい @7"）。省略時はエンジン既定(5)。
 # 使い方: voicevox-sync-dict.sh [辞書ファイル...]
 # 環境変数: VOICEVOX_URL(既定 http://localhost:50022)
 
@@ -35,7 +36,7 @@ for path in os.environ["DICT_FILES_JOINED"].split("\n"):
     print(f"skip (辞書ファイルなし): {path}"); continue
   with open(path, encoding="utf-8") as f:
     for line in f:
-        m = re.match(r"^\s*-\s*(.+?)\s*→\s*(.+?)\s*$", line)
+        m = re.match(r"^\s*-\s*(.+?)\s*→\s*(.+?)(?:\s+@(10|[0-9]))?\s*$", line)
         if not m:
             continue
         surface, yomi = m.group(1), to_katakana(m.group(2))
@@ -46,6 +47,8 @@ for path in os.environ["DICT_FILES_JOINED"].split("\n"):
         # surface は VOICEVOX 側で全角化されるため、NFKC 正規化して照合する
         uid = existing.get(nfkc(surface))
         params = {"surface": surface, "pronunciation": yomi, "accent_type": 0}
+        if m.group(3):
+            params["priority"] = int(m.group(3))
         try:
             if uid:
                 call("PUT", f"/user_dict_word/{uid}", params); updated += 1

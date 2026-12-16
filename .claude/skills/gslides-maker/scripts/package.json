@@ -1,0 +1,13 @@
+{
+  "name": "gslides-maker",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/deck.test.js"
+  },
+  "dependencies": {
+    "pptxgenjs": "4.0.1"
+  },
+  "devDependencies": {
+    "jszip": "3.10.2"
+  }
+}

@@ -193,7 +193,7 @@ level_capture() {
             exec_netsec capture --read "$p"
             ;;
         "対象IPを指定"*)
-            read -r -p "対象IP (例: 192.168.10.116): " ip
+            read -r -p "対象IP (例: 192.0.2.116): " ip
             [[ -z "$ip" ]] && return 1
             exec_netsec capture --seconds 30 --ip "$ip" --open
             ;;

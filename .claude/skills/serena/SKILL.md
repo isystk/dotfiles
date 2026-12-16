@@ -31,21 +31,22 @@ Serenaツールを通さない）。
 * Few-line changes inside a larger symbol: `replace_content` (regex mode with tight `.*?` wildcards; ambiguous matches error safely).
 * Same edit across many files: `replace_in_files` (use `dry_run` first, then apply all or a subset by occurrence id).
 * Renames and deletions of existing symbols: `rename_symbol` / `safe_delete_symbol` — reference-aware and atomic. On success, trust the result; do not re-read files or re-run builds just to confirm propagation.
-* Editing symbols you read via Serena MUST use Serena's editing tools, not built-in `Edit` — except the trivial-edit exception below.
+* Edit symbols you read via Serena with Serena's editing tools, not built-in `Edit` — except the trivial-edit exception below.
 * **PHPDoc/docblock trap in `replace_symbol_body`**: the language server may or may not include a preceding docblock inside a method symbol's body range (language-dependent, confirmed on PHP/intelephense). Before replacing, check whether the `include_body=true` retrieval you read already contains the docblock. If it does, carry it over in the new body; if it doesn't, re-check after the edit that the docblock wasn't silently dropped. Never assume the docblock is safe outside the replaced range.
 
 ## When Serena Is Mandatory vs Optional
 
 * **Trivial exception**: a single-file, few-line fix with no rename and no cross-file impact (typo, literal value, one-line condition) — native `Edit` is fine, don't round-trip through Serena for it.
-* **Serena mandatory**: anything touching a symbol's identity or footprint across the codebase — rename/move/delete, cross-file refactors, architecture changes, dependency-impact investigation (`find_referencing_symbols`). This is where Serena's reference-safety and atomicity have no native equivalent; skipping it here is the failure mode below, not a valid efficiency call.
-* When unsure whether Serena is needed, default to the built-in LSP / `Grep` / `Read` / `Edit`. Use Serena only for the mandatory cases above (cross-file symbol changes, bulk replacement, single-symbol reads from huge files, languages without built-in LSP).
+* **Serena mandatory**: renaming, moving, or deleting a symbol across files, and the same replacement across many files. This is where Serena's reference-safety and atomicity have no native equivalent; skipping it here is the failure mode below, not a valid efficiency call.
+* **Serena optional but preferred**: reading only one symbol body from a huge file, and languages without built-in LSP support.
+* When unsure whether Serena is needed, default to the built-in LSP / `Grep` / `Read` / `Edit`. Use Serena only for the cases above.
 
 ## Anti-Drift (do not bypass Serena with native tools)
 
-Known failure mode: under time pressure a model reverts to `Grep`→`Read`→`Edit` for renames/moves/cross-file refactors instead of Serena's atomic tools — this silently discards the reference-safety and token savings the workflow exists for. Treat this as a rule violation, not a style choice:
+Known failure mode: under time pressure a model reverts to `Grep`→`Read`→`Edit` for renames/moves/cross-file refactors instead of Serena's atomic tools — this silently discards the reference-safety and token savings the workflow exists for. These are rules, not style choices:
 
-* Rename/move/delete an existing symbol → `rename_symbol` / `safe_delete_symbol` is MANDATORY. Never hand-edit each call site with `Edit`.
-* Same change repeated across files → `replace_in_files` is MANDATORY over a manual per-file loop.
+* Rename/move/delete an existing symbol → use `rename_symbol` / `safe_delete_symbol` instead of hand-editing each call site with `Edit`.
+* Same change repeated across files → use `replace_in_files` instead of a manual per-file loop.
 * If you catch yourself about to `Grep` for call sites *in order to edit them* (not just to discover scope), stop and use the Serena equivalent instead.
 * Do not use the trivial-edit exception above to rationalize skipping this on anything with cross-file or reference impact.
 

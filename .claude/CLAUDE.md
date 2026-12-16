@@ -30,7 +30,8 @@
 ## Assumptions
 
 - 存在しないAPI・ライブラリ・設定を仮定しない
-- 広範囲の変更、DBスキーマ変更、API仕様変更、ディレクトリ構成の変更は事前に確認する
+- DBスキーマ変更、API仕様変更、ディレクトリ構成の変更、複数リポジトリにまたがる変更は、戻しにくく影響が広いので着手前に確認する。依頼範囲内で戻せる変更は確認なしで進めてよい
+- 確認で得た了承は、名前を挙げた操作と対象にだけ有効とする。対象を推測で補った場合は、改めて確認する
 
 ## Project-Specific Settings
 
@@ -44,7 +45,7 @@
 
 セッション間のコンテキスト引き継ぎには `handover`（記録） / `takeover`（受け取り）スキルを使う（参考: https://zenn.dev/ushironoko/articles/6b905435f3afe8 ）。
 
-- 引き継ぎファイルは `{プロジェクトルート}/HANDOVER.md` に単一ファイルとして上書き保存する（Git管理対象外。`.gitignore` に追加すること）
+- 引き継ぎファイルは `{プロジェクトルート}/HANDOVER.md` に単一ファイルとして上書き保存する（Git管理対象外。`git check-ignore -q HANDOVER.md` で無視されていなければ `.gitignore` に追加する）
 - frontmatterで `created` / `read` / `session_id` を管理する
 - **セッション開始時（takeover）**: `SessionStart` フック（`~/.claude/hooks/takeover.sh`）が未読の `HANDOVER.md` を検出したら「takeoverスキルで確認するか」をユーザーへ確認するよう促す（本文は自動で読まない）。ユーザーが承諾したら `takeover` スキルで読み込み・要約提示・`read: true` への更新を行う
 - **セッション終了時**: ユーザーが `/handover` と入力したら `handover` スキルを実行する。加えて、以下のいずれかを検知した場合はClaude側から「引き継ぎファイルを作成しますか？」と自発的に提案する
@@ -70,4 +71,4 @@
 - 英単語・略語はカタカナで書く（例: deploy→デプロイ、PR→ピーアール）。英字のままだと VOICEVOX が1文字ずつ読むため
 - 確認や質問がある場合は、何を聞かれているかを要約に含める
 - 一言で済む応答（挨拶・はい/いいえ等）では付けなくてよい
-- `[TTS OFF]` の通知がコンテキストにある間は付けない（`tts-toggle` で OFF 中。フック `~/.claude/hooks/tts-state.sh` が毎ターン注入）
+- `[TTS OFF]` の通知がコンテキストにある間は付けない（`run tts off` / `tts` で OFF 中。フック `~/.claude/hooks/tts-state.sh` が毎ターン注入）

@@ -100,41 +100,28 @@ usage() {
 
 case "${1:-help}" in
 
+    #[AI]
+
+    ## Claude Code の接続先とモデルを選んで起動
+    claude-model)
+        "${SCRIPT_DIR}/claude-model.sh" "${@:2}"
+        ;;
+
+    ## 音声読み上げ（on/off/toggle/status/say/stop/setup）
+    tts)
+        "${SCRIPT_DIR}/tts.sh" "${@:2}"
+        ;;
+
     #[生成]
 
-    ## 差分からPR説明文を生成
-    pr-gen)
-        "${SCRIPT_DIR}/pr-gen.sh"
-        ;;
-
-    ## Markdown形式で記事を生成
-    blog-gen)
-        "${SCRIPT_DIR}/blog-gen.sh" "${@:2}"
-        ;;
-
-    ## 記事タイトルからアイキャッチ画像を生成
+    ## 記事タイトルからサムネイル画像を生成
     blog-thumb)
         "${SCRIPT_DIR}/blog-thumb.sh" "${@:2}"
         ;;
 
-    ## Marpスライド・プレゼン原稿を生成
-    slide-gen)
-        "${SCRIPT_DIR}/slide-gen.sh" "${@:2}"
-        ;;
-
-    ## Markdownから音声を生成（VOICEVOX）
-    voice-gen)
-        "${SCRIPT_DIR}/voice-gen.sh"
-        ;;
-
-    ## PDFと音声から動画を生成
-    video-gen)
-        "${SCRIPT_DIR}/video-gen.sh"
-        ;;
-
-    ## 音声ファイルを文字起こし
-    audio-transcribe)
-        "${SCRIPT_DIR}/file-task.sh" -t=transcribe "${@:2}"
+    ## 文字列・URLからQRコードを生成
+    qr)
+        "${SCRIPT_DIR}/qr.py" "${@:2}"
         ;;
 
     #[変換]
@@ -156,9 +143,84 @@ case "${1:-help}" in
 
     #[GitHub]
 
+    ## 差分からPR説明文を生成してPR作成
+    pr-gen)
+        "${SCRIPT_DIR}/pr-gen.sh"
+        ;;
+
     ## PRを選択して開く／チェックアウト／マージ／AIレビュー
     github)
         "${SCRIPT_DIR}/ghs.sh" "${@:2}"
+        ;;
+
+    ## 複数リポジトリの状態を一括表示（fetch／ブランチ／未コミット／ahead・behind）
+    repos)
+        root="${REPOS_ROOT:-$HOME/projects}"
+        do_fetch=true
+        for a in "${@:2}"; do
+            if [ "$a" = "--no-fetch" ]; then do_fetch=false; else root="$a"; fi
+        done
+        [ ! -d "$root" ] && echo "Error: $root not found." && exit 1
+        repo_dirs=()
+        for d in "$root"/*/; do
+            [ -e "${d}.git" ] && repo_dirs+=("${d%/}")
+        done
+        if [ "${#repo_dirs[@]}" -eq 0 ]; then
+            echo "Gitリポジトリがありません: $root"
+            exit 0
+        fi
+        if [ "$do_fetch" = true ]; then
+            echo "fetch中... (${#repo_dirs[@]} 件)"
+            # 認証待ちで固まらないよう対話を無効化
+            for r in "${repo_dirs[@]}"; do
+                GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes" \
+                    git -C "$r" fetch --quiet --prune </dev/null >/dev/null 2>&1 &
+            done
+            wait
+        fi
+        printf "%-32s %-28s %6s  %s\n" "REPO" "BRANCH" "DIRTY" "AHEAD/BEHIND"
+        for r in "${repo_dirs[@]}"; do
+            br="$(git -C "$r" branch --show-current)"
+            dirty=$(( $(git -C "$r" status --short | wc -l) ))
+            if counts="$(git -C "$r" rev-list --left-right --count '@{u}...HEAD' 2>/dev/null)"; then
+                read -r behind ahead <<< "$counts"
+                ab="ahead ${ahead} / behind ${behind}"
+            else
+                ab="-"
+            fi
+            printf "%-32s %-28s %6s  %s\n" "$(basename "$r")" "${br:-(detached)}" "$dirty" "$ab"
+        done
+        ;;
+
+    ## マージ済みのローカルブランチを確認して削除
+    branch-clean)
+        git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Error: Gitリポジトリ内で実行してください。" >&2; exit 1; }
+        git fetch --quiet --prune || echo "WARN: fetch に失敗しました（ローカルの情報で続行）。"
+        # 基準: origin/HEAD → main → master
+        base="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+        if [ -z "$base" ]; then
+            for c in main master; do
+                if git show-ref --verify --quiet "refs/remotes/origin/$c"; then base="origin/$c"; break; fi
+            done
+        fi
+        [ -z "$base" ] && { echo "Error: 基準ブランチ(origin/HEAD, main, master)を特定できません。" >&2; exit 1; }
+        current="$(git branch --show-current)"
+        branches=$(git branch --merged "$base" --format='%(refname:short)' \
+            | awk -v b="${base#*/}" -v c="$current" '$0!="main" && $0!="master" && $0!="develop" && $0!=b && $0!=c')
+        if [ -z "$branches" ]; then
+            echo "✅ 削除対象はありません。（基準: $base）"
+            exit 0
+        fi
+        echo "🗑️  $base にマージ済みのローカルブランチ:"
+        echo "$branches" | sed 's/^/  /'
+        if confirm "削除しますか？（git branch -d。squashマージ済みは対象外）"; then
+            while IFS= read -r b; do
+                git branch -d -- "$b" || echo "  skip: $b"
+            done <<< "$branches"
+            echo "✨ 完了"
+        else
+            echo "中止"
+        fi
         ;;
 
     #[データベース]
@@ -261,6 +323,33 @@ case "${1:-help}" in
         fi
         ;;
 
+    ## ディレクトリをローカルHTTPサーバーで公開しブラウザで開く（127.0.0.1のみ。--no-openで抑止）
+    serve)
+        port=8000
+        dir="."
+        do_open=true
+        pos=0
+        for a in "${@:2}"; do
+            if [ "$a" = "--no-open" ]; then
+                do_open=false
+            else
+                pos=$((pos + 1))
+                if [ "$pos" -eq 1 ]; then port="$a"; else dir="$a"; fi
+            fi
+        done
+        [ ! -d "$dir" ] && echo "Error: $dir not found." && exit 1
+        url="http://127.0.0.1:${port}/"
+        echo "${url} で公開します（Ctrl+C で停止）: $(cd "$dir" && pwd)"
+        if [ "$do_open" = true ]; then
+            opener=""
+            for c in open wslview xdg-open explorer.exe; do
+                if command -v "$c" >/dev/null 2>&1; then opener="$c"; break; fi
+            done
+            [ -n "$opener" ] && { sleep 1; "$opener" "$url" >/dev/null 2>&1 || true; } &
+        fi
+        python3 -m http.server "$port" --bind 127.0.0.1 --directory "$dir"
+        ;;
+
     #[エディタ]
 
     vscode)
@@ -334,7 +423,7 @@ case "${1:-help}" in
         check req jq         "JSON処理"
         check req gh         "github / pr-gen"
         check req docker     "docker / mysql / wordpress"
-        check req python3    "各種Pythonスクリプト"
+        check req python3    "各種Pythonスクリプト / serve"
         check req mise       "ツール管理"
         check req zip        "git archive-diff"
         check req perl       "file-crlf"
@@ -342,11 +431,12 @@ case "${1:-help}" in
         check opt nvim       "エディタ"
         check opt xclip      "クリップボード連携"
         check opt git-secrets "コミット時の機密検査"
-        check opt gitleaks   "コミット時の機密検査"
+        check opt gitleaks   "コミット時の機密検査 / secrets-scan"
         check opt shellcheck "シェルスクリプト静的解析"
-        check opt ffmpeg    "video-gen / audio-transcribe"
-        check opt ai-cli     "pr-gen / blog-gen / slide-gen"
+        check opt ffmpeg    "Claude Code スキル (動画・画面キャプチャ)"
+        check opt ai-cli     "pr-gen / blog-thumb"
         check opt claude     "Claude Code"
+        check opt play       "tts (音声再生・SoX)"
         check opt mysql      "mysql"
         check opt avahi-browse "netsec devices (mDNS探索)"
         check opt dig        "netsec conns (ASN/DNSBL判定)"
@@ -410,7 +500,13 @@ case "${1:-help}" in
         fi
         last_sync_file="$HOME/.cache/dotfiles/last_backup"
         if [ -f "$last_sync_file" ]; then
-            echo "最終バックアップ: $(date -d "@$(cat "$last_sync_file")" '+%Y-%m-%d %H:%M:%S')"
+            last_sync_epoch="$(cat "$last_sync_file")"
+            if [ "$(uname)" = "Darwin" ]; then
+                last_sync_str="$(date -r "$last_sync_epoch" '+%Y-%m-%d %H:%M:%S')"
+            else
+                last_sync_str="$(date -d "@$last_sync_epoch" '+%Y-%m-%d %H:%M:%S')"
+            fi
+            echo "最終バックアップ: ${last_sync_str}"
         else
             echo "最終バックアップ: 未同期"
         fi
@@ -421,11 +517,52 @@ case "${1:-help}" in
         echo "リンク:         無効 ${broken} 件 / 全 ${#DOTFILE_LINKS[@]} 件"
         ;;
 
-    ## apt・mise・npm・AI CLIを一括更新
+    ## 無効なシンボリックリンクを再作成（doctor／statusの検出結果を修復）
+    link-fix)
+        bad=()
+        for entry in "${DOTFILE_LINKS[@]}"; do
+            link_ok "${entry%%|*}" "${entry#*|}" || bad+=("$entry")
+        done
+        if [ "${#bad[@]}" -eq 0 ]; then
+            echo "✅ 修復が必要なリンクはありません。"
+            exit 0
+        fi
+        echo "🔧 修復対象:"
+        for entry in "${bad[@]}"; do echo "  ${entry%%|*} -> dotfiles/${entry#*|}"; done
+        if confirm "再作成しますか？（リンク以外の実体は .bak.日時 へ退避）"; then
+            stamp="$(date +%Y%m%d%H%M%S)"
+            for entry in "${bad[@]}"; do
+                link="${entry%%|*}"; src="${entry#*|}"
+                target="$(readlink -f "${BASE_DIR}/${src}")"
+                if [ ! -e "$target" ]; then
+                    echo "  skip: dotfiles/${src} が存在しません"
+                    continue
+                fi
+                mkdir -p "$(dirname "$link")"
+                if [ -e "$link" ] && [ ! -L "$link" ]; then
+                    mv -v -- "$link" "$link.bak.$stamp"
+                fi
+                ln -sfn "$target" "$link"
+                echo "  fixed: $link"
+            done
+            echo "✨ 完了"
+        else
+            echo "中止"
+        fi
+        ;;
+
+    ## apt（Macはbrew）・mise・npm・AI CLIを一括更新
     update-all)
         step() { echo -e "\n=== $1 ==="; }
-        step "apt"
-        sudo apt update && sudo apt upgrade -y || echo "WARN: apt の更新に失敗しました。"
+        if [ "$(uname)" = "Darwin" ]; then
+            if command -v brew >/dev/null 2>&1; then
+                step "brew"
+                { brew update && brew upgrade; } || echo "WARN: brew の更新に失敗しました。"
+            fi
+        else
+            step "apt"
+            sudo apt update && sudo apt upgrade -y || echo "WARN: apt の更新に失敗しました。"
+        fi
         if command -v mise >/dev/null 2>&1; then
             step "mise"
             mise upgrade || echo "WARN: mise の更新に失敗しました。"
@@ -464,6 +601,26 @@ case "${1:-help}" in
         fi
         ;;
 
+    ## ディスク使用量を表示（ファイルシステム／上位ディレクトリ／docker）
+    disk)
+        target="${2:-$HOME}"
+        [ ! -d "$target" ] && echo "Error: $target not found." && exit 1
+        echo "=== ファイルシステム ==="
+        # Mac の df は -x 非対応
+        if df -h -x tmpfs / >/dev/null 2>&1; then
+            df -h -x tmpfs -x devtmpfs 2>/dev/null || true
+        else
+            df -h
+        fi
+        echo -e "\n=== 上位ディレクトリ ($target) ==="
+        du -xh -d 1 "$target" 2>/dev/null | sort -rh | head -15
+        if command -v docker >/dev/null 2>&1; then
+            echo -e "\n=== docker system df ==="
+            docker system df 2>/dev/null || echo "(docker daemon に接続できません)"
+        fi
+        echo -e "\n整理: run docker prune / run wsl-compact"
+        ;;
+
     ## 待受ポートを一覧表示（WSL・Windows・Mac。選択して詳細確認／終了）
     port)
         "${SCRIPT_DIR}/port-ops.sh" "${@:2}"
@@ -474,6 +631,39 @@ case "${1:-help}" in
     ## 自宅ネットワークの簡易セキュリティ検査（引数なしで対話メニュー）
     netsec)
         "${SCRIPT_DIR}/netsec.sh" "${@:2}"
+        ;;
+
+    ## リポジトリの秘密情報を手動スキャン（gitleaks／git-secrets。値は伏せて表示）
+    secrets-scan)
+        target="${2:-.}"
+        [ ! -d "$target" ] && echo "Error: $target not found." && exit 1
+        in_git=false
+        git -C "$target" rev-parse --is-inside-work-tree >/dev/null 2>&1 && in_git=true
+        ran=false
+        found=false
+        if command -v gitleaks >/dev/null 2>&1; then
+            ran=true
+            echo "=== gitleaks ==="
+            if [ "$in_git" = true ]; then
+                gitleaks git --redact --no-banner -v "$target" || found=true
+            else
+                gitleaks dir --redact --no-banner -v "$target" || found=true
+            fi
+        fi
+        if [ "$in_git" = true ] && command -v git-secrets >/dev/null 2>&1; then
+            ran=true
+            echo -e "\n=== git-secrets ==="
+            (cd "$target" && git secrets --scan) || found=true
+        fi
+        if [ "$ran" = false ]; then
+            echo "Error: gitleaks / git-secrets が見つかりません。どちらかを導入してください。" >&2
+            exit 1
+        fi
+        if [ "$found" = true ]; then
+            echo -e "\n⚠️  秘密情報の可能性がある検出があります。"
+            exit 1
+        fi
+        echo -e "\n✅ 検出なし。"
         ;;
 
     #[その他]

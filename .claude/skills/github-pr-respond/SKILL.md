@@ -200,7 +200,7 @@ git add <対象ファイル>
 git commit -m "$(cat <<'EOF'
 fix: レンジ判定のRSI/ADX窓幅をバックテストと揃え、建玉取得のN+1を解消
 
-Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+<Claude Code がシステムから指示する帰属行（Co-Authored-By 等）をそのまま付ける>
 EOF
 )"
 git push origin <headRefName>

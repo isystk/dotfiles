@@ -528,7 +528,7 @@ def save_baseline(data):
 
 
 def split_addr(value):
-    """'192.168.10.1:443' / '[::1]:80' / '192.168.10.114%eth1:68' を (host, port) に。"""
+    """'192.0.2.1:443' / '[::1]:80' / '192.0.2.114%eth1:68' を (host, port) に。"""
     value = value.split("%")[0]
     if value.startswith("["):
         host, _, port = value.rpartition("]:")
@@ -1501,7 +1501,7 @@ def win_temp():
 def pktmon_capture(tag, seconds, filters, out_win, pkt_size=1500):
     """Windows 側 pktmon を昇格実行して pcapng を作る。
 
-    filters: `pktmon filter add` に渡す引数（例 "-p 53" / "-i 192.168.10.116 -p 443"）。
+    filters: `pktmon filter add` に渡す引数（例 "-p 53" / "-i 192.0.2.116 -p 443"）。
              空文字なら全パケット。
     戻り値: (pcapng の WSL Path か None, エラーメッセージ)
     """
@@ -1603,7 +1603,7 @@ CAPTURE_DIR = "netsec-captures"
 def split_endpoint(token):
     """`1.2.3.4.443` 形式を (ip, port) に分ける。port が無ければ (token, None)。
 
-    ICMP のようにポート表記が無い行（`192.168.10.1`）を IP と誤分割しないよう、
+    ICMP のようにポート表記が無い行（`192.0.2.1`）を IP と誤分割しないよう、
     ポートがある場合だけ host 側の形を検証する。
     """
     host, _, port = token.rpartition(".")
@@ -1995,7 +1995,7 @@ def build_parser():
             "    netsec audit --out ~/net-audit.md\n"
             "    netsec external\n"
             "    netsec dnswin --seconds 30     (DNS 名の取得・UAC 承認要)\n"
-            "    netsec capture --seconds 30 --ip 192.168.10.116 --open\n"
+            "    netsec capture --seconds 30 --ip 192.0.2.116 --open\n"
             "                                   (pcapng 保存・Wireshark で開く・UAC 承認要)"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -2053,7 +2053,7 @@ def build_parser():
 
     p = sub.add_parser("capture", help="パケットを取得して pcapng 保存＋要約（Wireshark 相当）")
     p.add_argument("--seconds", type=int, default=30, help="取得時間(秒)")
-    p.add_argument("--ip", help="対象 IP で絞る（例: 192.168.10.116）")
+    p.add_argument("--ip", help="対象 IP で絞る（例: 192.0.2.116）")
     p.add_argument("--port", type=int, help="対象ポートで絞る（例: 443）")
     p.add_argument("--pkt-size", type=int, default=1500, help="1 パケットの取得バイト数")
     p.add_argument("--out", help="出力 pcapng（省略時: Windows ユーザーフォルダ\\netsec-captures\\）")
