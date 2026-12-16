@@ -2,6 +2,12 @@
 
 set -e
 
+# WSL専用（同期先が /mnt/c、mapfile / date -d が GNU 前提のため）
+if ! grep -qi microsoft /proc/version 2>/dev/null; then
+    echo "backup は WSL 専用です。この環境では実行できません。" >&2
+    exit 1
+fi
+
 BACKUP_LIST="$HOME/.backup-files"
 LAST_SYNC_FILE="$HOME/.cache/dotfiles/last_backup"
 

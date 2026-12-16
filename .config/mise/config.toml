@@ -11,6 +11,8 @@ fd = "latest"
 # コミット前の機密情報検査（グローバル pre-commit で使用）
 gitleaks = "latest"
 ast-grep = "latest"
+# 動画・字幕の取得
+"pipx:yt-dlp" = { version = "latest", extras = "default" }
 neovim = "0.12.4"
 go = ['1.21']
 php = "8.4.25"

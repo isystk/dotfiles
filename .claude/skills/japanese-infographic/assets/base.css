@@ -1,0 +1,156 @@
+/* japanese-infographic 標準スタイル。値は :root の変数だけを変える。部品のクラスは references/style.md を参照 */
+:root {
+  --blue: #1f63c6;
+  --blue-dark: #174a96;
+  --blue-light: #eaf2fd;
+  --blue-line: #b9d2f3;
+  --ink: #1d2433;
+  --gray: #5b6678;
+  --line: #d5dde9;
+  --bg: #ffffff;
+  --accent: #f2a31b;   /* 星・強調。1枚につき1色まで */
+  --red: #d64545;
+  --green: #1f9d63;
+  --icon-stroke: 1.8;
+  --pad: 36px;
+  --gap: 20px;
+  --fs-title: 44px;
+  --fs-band: 28px;
+  --fs-h3: 22px;
+  --fs-body: 17px;
+  --fs-small: 15px;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { background: var(--bg); }
+body {
+  font-family: "NotoJP", "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
+  color: var(--ink); line-height: 1.6; padding: var(--pad);
+  width: var(--canvas-w, 1600px);
+  min-height: var(--canvas-h, 940px);
+  display: flex; flex-direction: column; gap: var(--gap);
+}
+body[data-fixed-height] { height: var(--canvas-h); overflow: hidden; }
+
+/* ---------- アイコン（<i data-icon> は render.cjs が SVG に置き換える） ---------- */
+i[data-icon], .ico { display: inline-flex; width: 1em; height: 1em; flex: none; }
+i[data-icon] svg, .ico svg { width: 100%; height: 100%; stroke-width: var(--icon-stroke); }
+
+/* ---------- タイトル・見出し ---------- */
+.title { display: flex; align-items: center; gap: 24px; }
+.title h1 { font-size: var(--fs-title); line-height: 1.4; color: var(--blue-dark); font-weight: 800; }
+.title .tag { font-size: var(--fs-small); color: var(--gray); letter-spacing: .06em; }
+.title.banner { background: var(--blue); color: #fff; border-radius: 16px; padding: 24px 32px; }
+.title.banner h1, .title.banner .tag { color: #fff; }
+.lead { font-size: var(--fs-body); color: var(--gray); }
+
+/* 青帯の見出し。【】は CSS が付けるので、文字だけ書く。括弧が要らないときは .plain */
+.band {
+  background: var(--blue); color: #fff; font-weight: 800; font-size: var(--fs-band);
+  text-align: center; border-radius: 10px; padding: 6px 20px; line-height: 1.5;
+}
+.band::before { content: "【"; } .band::after { content: "】"; }
+.band.plain::before, .band.plain::after { content: none; }
+.band.left { text-align: left; }
+.section { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* ---------- レイアウトの土台 ---------- */
+.row { display: flex; gap: var(--gap); }
+.col { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.grow { flex: 1 1 0; min-width: 0; }
+.grid { display: grid; gap: var(--gap); }
+.g2 { grid-template-columns: repeat(2, 1fr); }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+.g4 { grid-template-columns: repeat(4, 1fr); }
+.g5 { grid-template-columns: repeat(5, 1fr); }
+.stretch { align-items: stretch; }
+
+/* ---------- カード（アイコン＋太字の見出し＋短い説明） ---------- */
+.card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 6px 8px; }
+.card .ico-big {
+  width: 96px; height: 96px; border-radius: 50%; background: var(--blue-light);
+  color: var(--blue); display: flex; align-items: center; justify-content: center; font-size: 52px;
+}
+.card h3 { font-size: var(--fs-h3); font-weight: 800; color: var(--ink); line-height: 1.4; }
+.card p { font-size: var(--fs-small); color: var(--gray); text-align: left; line-height: 1.65; text-wrap: pretty; }
+.card.box { background: #fff; border: 2px solid var(--blue-line); border-radius: 14px; padding: 18px; }
+.card.row-card { flex-direction: row; align-items: flex-start; text-align: left; }
+.card.row-card .ico-big { width: 64px; height: 64px; font-size: 34px; }
+
+/* ---------- 枠・吹き出し ---------- */
+.panel { background: var(--blue-light); border-radius: 14px; padding: 20px 24px; }
+.outline { border: 3px solid var(--blue); border-radius: 14px; padding: 16px 22px; background: #fff; }
+.verdict { display: flex; align-items: center; gap: 18px; }
+.verdict .ico { font-size: 56px; color: var(--blue); }
+.verdict b { color: var(--blue-dark); }
+.verdict p { font-size: var(--fs-body); line-height: 1.7; text-wrap: pretty; }
+
+/* 星の評価: <span class="stars" data-score="2" data-max="5"></span> を render.cjs が展開する */
+.stars { display: inline-flex; gap: 2px; font-size: 34px; color: var(--accent); vertical-align: middle; }
+.stars .off { color: #cdd5e1; }
+.stars .ico svg { fill: currentColor; stroke: currentColor; }
+.rating { display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 800; font-size: var(--fs-h3); }
+.rating small { font-size: var(--fs-small); font-weight: 400; color: var(--gray); }
+
+/* ---------- 手順・矢印・番号 ---------- */
+.steps { display: flex; align-items: stretch; gap: 0; }
+.step { flex: 1 1 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.step .num {
+  width: 44px; height: 44px; border-radius: 50%; background: var(--blue); color: #fff;
+  font-weight: 800; font-size: 22px; display: flex; align-items: center; justify-content: center;
+}
+.step .box { background: #fff; border: 2px solid var(--blue-line); border-radius: 12px; padding: 16px 18px; flex: 1; }
+.step h3 { font-size: var(--fs-h3); margin-bottom: 4px; }
+.step p { font-size: var(--fs-small); color: var(--gray); }
+.arrow { flex: none; width: 48px; display: flex; align-items: center; justify-content: center; color: var(--blue); font-size: 34px; }
+
+/* ---------- 比較・表 ---------- */
+table.cmp { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-body); }
+table.cmp th, table.cmp td { padding: 12px 16px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.cmp thead th { background: var(--blue); color: #fff; font-weight: 800; }
+table.cmp thead th:first-child { border-radius: 10px 0 0 0; } table.cmp thead th:last-child { border-radius: 0 10px 0 0; }
+table.cmp tbody th { background: var(--blue-light); width: 22%; }
+.good { color: var(--green); font-weight: 800; } .bad { color: var(--red); font-weight: 800; }
+
+/* ---------- 課題と対応案（左右対の行） ---------- */
+.pair { display: grid; grid-template-columns: 1fr 56px 1fr; align-items: stretch; }
+.pair .need, .pair .fix { background: #fff; border-radius: 12px; padding: 14px 18px; font-size: var(--fs-body); }
+.pair .need { border: 2px solid #f0c5c5; } .pair .need b { color: var(--red); }
+.pair .fix { border: 2px solid #bfe3d0; } .pair .fix b { color: var(--green); }
+.pair b { display: block; font-size: 18px; margin-bottom: 2px; }
+.pair .arrow { width: 56px; }
+.shots { display: flex; gap: 24px; justify-content: center; align-items: flex-start; }
+.shots figure { text-align: center; }
+.shots figcaption { font-size: var(--fs-small); font-weight: 800; margin-bottom: 6px; }
+.shots img { display: block; border: 1px solid var(--line); border-radius: 6px; max-height: 340px; width: auto; }
+
+/* ---------- タイムライン ---------- */
+.timeline { display: flex; position: relative; padding-top: 34px; }
+.timeline::before { content: ""; position: absolute; left: 0; right: 0; top: 14px; height: 4px; background: var(--blue-line); border-radius: 2px; }
+.tl { flex: 1 1 0; position: relative; padding: 0 12px; min-width: 0; }
+.tl::before { content: ""; position: absolute; top: -28px; left: 12px; width: 20px; height: 20px; border-radius: 50%; background: var(--blue); border: 4px solid #fff; box-shadow: 0 0 0 2px var(--blue); }
+.tl time { display: block; font-weight: 800; color: var(--blue-dark); font-size: var(--fs-h3); }
+.tl p { font-size: var(--fs-small); color: var(--gray); }
+
+/* ---------- 数値ハイライト ---------- */
+.kpi { text-align: center; background: var(--blue-light); border-radius: 14px; padding: 20px 14px; }
+.kpi .val { font-size: 56px; font-weight: 800; color: var(--blue-dark); line-height: 1.35; }
+.kpi .val small { font-size: 24px; }
+.kpi .lbl { font-size: var(--fs-h3); font-weight: 800; margin-top: 6px; }
+.kpi p { font-size: var(--fs-small); color: var(--gray); }
+
+/* ---------- 4象限 ---------- */
+.quad { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; position: relative; }
+.quad > div { background: var(--blue-light); border-radius: 12px; padding: 16px 20px; }
+.quad > div:nth-child(1) { background: #d9e8fb; }
+.quad h3 { font-size: var(--fs-h3); color: var(--blue-dark); }
+.quad p { font-size: var(--fs-small); color: var(--gray); }
+.axis { font-size: var(--fs-small); color: var(--gray); font-weight: 800; text-align: center; }
+
+/* ---------- リスト・補助 ---------- */
+ul.dots { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+ul.dots li { position: relative; padding-left: 20px; font-size: var(--fs-body); }
+ul.dots li::before { content: ""; position: absolute; left: 4px; top: .7em; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+.note { font-size: var(--fs-small); color: var(--gray); }
+.footer { margin-top: auto; font-size: 14px; color: var(--gray); text-align: right; }
+.center { text-align: center; } .bold { font-weight: 800; }
+mark { background: linear-gradient(transparent 60%, #ffe08a 60%); color: inherit; }

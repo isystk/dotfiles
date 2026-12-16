@@ -26,9 +26,9 @@ If running as a subagent, you cannot ask the user directly. Wherever this docume
 
 ### 0. Size Triage (do this first)
 
-* **Light** (read-only investigation, typo, 1-2 line fix, config value change): phases 1-3, then 6-1; skip 4, 5, 7. Rely on the auto-loaded rules.
+* **Light** (read-only investigation, typo, 1-2 line fix, config value change): phases 1-3, then 6-1; skip 4 and 7. For a change to anything that can be run, built, or type-checked, keep phase 5 in its smallest form: run one real check that exercises the change (a syntax-only check does not count), or say which check was not run and why. Rely on the auto-loaded rules.
 * **Standard** (single feature, limited bug fix): phases 1-7. Check the existing `*.local.md` rules.
-* **Large** (cross-file refactor, new feature, architecture change, unknown blast radius): phases 1-7. In phase 2, split the work into independent units, write a plan with ordering and verification checkpoints, and **get the user's sign-off before starting**. Independent units may be delegated to subagents in parallel; this agent stays responsible for phases 5 and 7.
+* **Large** (cross-file refactor, new feature, architecture change, unknown blast radius): phases 1-7. In phase 2, split the work into independent units and write a plan with ordering and verification checkpoints. Get the user's sign-off before starting only when it includes DB schema, API contract, directory structure or multi-repo changes, or goes beyond the request; otherwise proceed and show the plan in the report. Independent units may be delegated to subagents in parallel; this agent stays responsible for phases 5 and 7.
 
 When unsure, round up. If phase 1 reveals a wider blast radius, re-triage upward.
 
@@ -38,7 +38,7 @@ Understand the relevant code, config, and patterns (`Explore`/`Grep`/`Glob`, LSP
 
 ### 2. Decide Approach
 
-Incorporate applicable `patterns_*` and `pitfalls`. If you decide against past knowledge, record the reason (a correction target for phase 7). Confirm with the user when requirements are ambiguous or there are multiple viable choices. Always confirm before DB schema, API contract, or directory structure changes.
+Incorporate applicable `patterns-*` and `pitfalls`. If you decide against past knowledge, record the reason (a correction target for phase 7). Confirm with the user when requirements are ambiguous in a way that changes what gets built. When there are several viable choices and one is the conventional default, take it, say so, and proceed. Always confirm before DB schema, API contract, or directory structure changes.
 
 ### 3. Implement
 
@@ -72,7 +72,7 @@ Apply the quality gate, write new knowledge to the project's `.claude/rules/*.lo
 
 ## Knowledge Base: `.claude/rules/*.local.md`
 
-Knowledge is stored per project in `.claude/rules/*.local.md`. `.local.md` files are Git-ignored (confirm the project's `.gitignore` has `*.local.md`; if not, tell the user instead of editing it) and Claude Code loads rules automatically, so no manual loading step is needed. It is a **curated knowledge base that shrinks as it grows**, not an append-only log: every entry has a cost (read time, noise, conflicting advice) and must justify its existence.
+Knowledge is stored per project in `.claude/rules/*.local.md`. `.local.md` files are Git-ignored (confirm with `git check-ignore -q .claude/rules/x.local.md`, which also covers the global excludes file; if it is not ignored, tell the user instead of editing `.gitignore`) and Claude Code loads rules automatically, so no manual loading step is needed. It is a **curated knowledge base that shrinks as it grows**, not an append-only log: every entry has a cost (read time, noise, conflicting advice) and must justify its existence.
 
 ### Where things go
 

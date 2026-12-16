@@ -5,7 +5,7 @@
       "image_model": "gemini-3.1-flash-image-preview"
     },
     "chatgpt": {
-      "text_model": "gpt-5-mini",
+      "text_model": "gpt-6.1-terra",
       "image_model": "gpt-image-2"
     },
     "claude": {

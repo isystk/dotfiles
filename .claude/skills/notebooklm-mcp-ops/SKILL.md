@@ -1,19 +1,19 @@
 ---
 name: notebooklm-mcp-ops
-description: Claude CodeからMCP経由でGoogle NotebookLMを直接操作する（notebooklm-mcp-cli / nlm）スキル。Notebook作成、URL/PDF/テキストのソース追加、Deep Research実行、要約取得までをMCP Tool経由で自動実行する。未インストール・未ログインの場合はインストール手順を提示しユーザーに実施を促す。「NotebookLMを操作して」「NotebookLMでDeep Researchして」「このPDFをNotebookLMに追加して」等の依頼で使用する。手動貼り付け指示書が欲しい場合はnotebooklm-blog-strategyスキルを使う。
+description: Claude Codeから notebooklm-mcp-cli の `nlm` CLI でGoogle NotebookLMを直接操作するスキル。Notebook作成、URL/PDF/テキストのソース追加、Deep Research実行、要約取得までを自動実行する。未インストールの場合はインストール手順を提示しユーザーに実施を促す。未ログインの場合は、WSL2 では Windows 側 Chrome への CDP 直結で Claude がログインする。「NotebookLMを操作して」「NotebookLMでDeep Researchして」「このPDFをNotebookLMに追加して」等の依頼で使用する。
 ---
 
 # NotebookLM MCP Operations Skill
 
 ## Goal
 
-Claude Codeから **notebooklm-mcp-cli**（コミュニティ製、非公式）のMCPサーバーを経由して、
+Claude Codeから **notebooklm-mcp-cli**（コミュニティ製、非公式）の `nlm` CLI を Bash で実行して、
 NotebookLMをAPIレベルで直接操作する。Notebook作成・ソース追加・Deep Research実行・
 要約取得までをClaude Codeの自然言語指示だけで完結させる。
 
-未セットアップの環境で呼ばれた場合は、ここで自動インストールしようとせず、
-**ユーザーにローカル端末での実施を促す**（`nlm login` はブラウザ操作が必須なため、
-Claude Codeの実行環境からは完結できない）。
+未インストールの場合は自動インストールせず、**ユーザーにローカル端末での実施を促す**。
+未ログインの場合は、WSL2 ではケースCの手順で Claude が CDP 直結ログインを行い、
+それ以外の環境では `nlm login` をユーザーに依頼する。
 
 ## 前提・注意事項（絶対に省略しない）
 
@@ -21,8 +21,8 @@ Claude Codeの実行環境からは完結できない）。
   Google側の仕様変更で動作しなくなる可能性がある。
 - 認証情報はブラウザ経由のCookie等で保存される。一定期間で失効し `nlm login` の
   再実行が必要になる場合がある。
-- Googleアカウント認証情報を扱うため、グローバルルール「6. セキュリティのルール」に従い
-  取り扱いに注意する。
+- Googleアカウントの認証情報（Cookie等）を扱う。値をチャットに貼らせない・表示しない
+  （手動Cookie貼り付けの扱いはケースCの手順6を参照）。
 
 ---
 
@@ -54,14 +54,13 @@ uv tool install notebooklm-mcp-cli
 nlm --help
 notebooklm-mcp --help
 
-# 4. Googleアカウントでログイン（ブラウザが起動します）
-nlm login
-nlm login --check
+# 4. Googleアカウントでログイン
+#    WSL2: Chrome の起動とログイン処理は Claude が WSL から行う（Google ログイン操作だけ依頼する）
+#    Mac / Linux デスクトップ: nlm login（ブラウザが起動します）
 
-# 5. Claude CodeへMCPサーバーを登録
+# 5.（MCP経由で使う場合のみ）Claude CodeへMCPサーバーを登録し、再起動 or /mcp で再読み込み
+#    通常は nlm CLI を直接使うため不要
 nlm setup add claude-code
-
-# 6. Claude Codeを再起動 or /mcp で再読み込み
 
 完了したら再度このスキルを呼び出してください。
 ```
@@ -70,36 +69,44 @@ nlm setup add claude-code
 
 ### ケースB: インストール済みだがMCP未登録（`claude mcp list` に notebooklm が出ない）
 
-```bash
-nlm setup add claude-code
-```
+正常。本スキルは `nlm` CLI を Bash から直接叩く運用（ケースD参照）なので、MCP登録は不要。
+ログイン状態の確認（ケースC/D）へ進む。ユーザーがMCP経由での操作を望む場合だけ
+`nlm setup add claude-code` を促す（登録後はClaude Codeの再起動 or `/mcp` が必要）。
 
-の実行をユーザーに促す（またはユーザーの許可を得て代行実行し、`claude mcp list` で
-登録確認する）。登録後はClaude Codeの再起動 or `/mcp` が必要な旨を伝える。
+### ケースC: インストール済みだが未ログイン（`nlm login --check` が失敗）
 
-### ケースC: インストール・登録済みだが未ログイン（`nlm login --check` が失敗）
+**ログインコマンドを間違えやすい。次の順で判断し、`nlm login` 単体や `--wsl` を最初に試さない。**
 
-まず素直に `nlm login` を実行してみる。GUI環境（Mac/Linuxデスクトップ、WSLg有効なWSL）なら
-ブラウザが直接開いてログイン可能。
+1. **WSL2（`uname -r` に `microsoft` を含む）の場合は、ユーザーに頼む前に Claude 自身が
+   CDP 直結ログインを実行する**。まず `curl -s --max-time 5 http://localhost:9333/json/version`
+   で Windows 側 Chrome（デバッグポート 9333）が待受中か確認する。
+   - 応答あり → ユーザーに何も頼まず、そのまま
+     `nlm login --provider openclaw --cdp-url http://127.0.0.1:9333 --force`
+     を実行する（外側 `timeout` なし。Chrome が Google ログイン済みなら数秒で成功する。
+     2026-11-30実績）。成功後は下記「ログイン後の検証」へ。
+   - 応答なし → ユーザーに頼まず、Claude が WSL interop で Windows 側 Chrome を直接起動する
+     （2026-12-11実績：WSL から起動して数秒で 9333 が疎通した）：
+     ```bash
+     "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --remote-debugging-port=9333 --user-data-dir='C:\temp\chrome-debug-profile2' https://notebooklm.google.com >/dev/null 2>&1 &
+     for i in 1 2 3 4 5 6; do sleep 2; curl -s --max-time 3 http://localhost:9333/json/version | grep -q Browser && { echo OK; break; }; done
+     ```
+     疎通したら「開いた Chrome で Google ログインしてください（ログイン済みなら不要）」と伝え、
+     続けて上記の `nlm login --provider openclaw ...` を実行する（Bash の timeout は 400000 ms 程度にする）。
+     起動しても疎通しない場合だけ、下記手順2〜3（PowerShell での手動起動・ポート占有の確認）に進む。
+2. Mac / Linux デスクトップなど非WSLでは `nlm login` 単体でブラウザが開く。
+3. **`nlm login --check` が失敗した時に「`nlm login` を実行してください」とユーザーへ丸投げしない**
+   （`--check` は認証情報が保存済みでも失敗することがある。古い版の `nlm` が保存した認証情報は
+   現行APIに通らない）。
+   失敗したら「`uv tool upgrade notebooklm-mcp-cli` → CDP再ログイン」を Claude が実行する。
 
-**WSL2でブラウザが起動しない／`Error: No supported browser found`／
-`Error: Chrome is already running`／`platform failed to initialize` 等が出る場合**：
-GUI転送（WSLg）が使えない環境。以下の手順で確立済み（2026-08-02, 2026-08-07実績）。
+**ログイン後の検証**：`nlm login --check` の成否は信用しない。`nlm notebook list` が
+一覧を返すことで確認する。
 
-**恒久的な制約（2026-08-07確認、WSL2 + rootログイン環境限定）**：この環境の
-WSLログインユーザーはroot固定。root環境ではChromeが`--no-sandbox`なしで起動できないため、
-`nlm login`単体では毎回失敗する。WSLユーザー変更は対応しない方針のため、**下記CDP直結手順が
-今後も毎回必要**という前提で動く（都度「なぜ失敗するか」を再調査しない）。
-**Mac等、非WSL環境ではこの制約自体が発生しない**（上記の通り`nlm login`単体で完結する）ため、
-以下のWSL2固有ブロックは読み飛ばしてよい。
-
-**重要な前提誤解の訂正（2026-08-02, 2026-08-07実績）**：`nlm login`が出す「Chrome is already running」
-というエラーメッセージは誤解を招く。`ps aux | grep chrome` でWSL側にChromeプロセスが
-実在しなくてもこのエラーは出る。**真因はメッセージ末尾の
-`Running as root without --no-sandbox is not supported` の方**（rootではChromeの
-sandbox機構が使えず起動自体に失敗している）。このエラーが出たら残存プロセス掃除や
-ロックファイル削除を試す前に、まずWindows側Chromeへの直結（下記手順）に進んでよい。
-`nlm login --wsl` 自体もrootでのsandbox制約を踏むため使わない。
+以下は WSL2 の詳細（手順1〜6）。実行ユーザーは通常ユーザー（認証情報は `~/.notebooklm-mcp-cli`）。
+`nlm login` が `No supported browser found` / `Running as root without --no-sandbox` /
+`platform failed to initialize` /「Chrome is already running」のいずれかを出したら、WSL側でブラウザを
+起動できない環境なので、まず下記のCDP直結に進む（残存プロセスの掃除・ロックファイル削除・`nlm login --wsl`
+は先に試さない。「Chrome is already running」はWSL側にChromeプロセスが無くても出る）。
 
 以下、WSLからWindows側Chromeへ **CDP（Chrome DevTools Protocol）で直結**する手順。
 ミラーモード／NATモードいずれのWSL2ネットワーキングでも通る（`cat /etc/wsl.conf` や
@@ -147,7 +154,7 @@ sandbox機構が使えず起動自体に失敗している）。このエラー�
    ```
    切り替え後も同じ手順（`Get-Process chrome`+`netstat -ano | findstr <port>`、
    IPv4/IPv6両方確認）で、今度は`0.0.0.0:<port>`側のPIDがchromeであることを確認してから
-   WSL側の疎通確認 `http://localhost:<port>/json/version` に進む（`192.168.10.1:<port>`
+   WSL側の疎通確認 `http://localhost:<port>/json/version` に進む（`192.0.2.1:<port>`
    のようなゲートウェイIP経由は接続拒否になりやすく確認不要。localhostへの
    ポートフォワーディングがNAT/ミラーどちらのモードでも機能する）。
 4. 疎通確認できたら `nlm login --provider openclaw --cdp-url http://127.0.0.1:<port> --force`
@@ -162,7 +169,7 @@ sandbox機構が使えず起動自体に失敗している）。このエラー�
    **`timeout`コマンドで外側から60秒等に短く区切ると、nlm内部の待機（デフォルト300秒）より
    先にプロセスが強制終了され「ログインしたのに失敗扱い」になる。外側タイムアウトは
    300秒以上（またはBash運用ならタイムアウト指定なし）にすること。**
-5. ログイン成功後は `nlm login --check` で有効期限内は再認証不要。以降のセッションで
+5. ログイン成功後は `nlm notebook list` で疎通確認する。有効期限内は再認証不要。以降のセッションで
    `network_error: ClientAuthenticationError` 等が出たら、まず「認証切れ」と判断し
    上記1からやり直す（Cookie自体は保存されているので、真の原因はほぼ毎回
    sandbox制約＋デバッグポート確保の2点に帰着する）。
@@ -175,15 +182,15 @@ sandbox機構が使えず起動自体に失敗している）。このエラー�
 ### ケースD: 全て正常
 
 Phase 1へ進む。本プロジェクトではMCPサーバー登録はせず、`nlm` CLIを直接Bashツールから
-叩く運用（`export HOME=/root; nlm notebook list` 等）。MCP経由にする場合のみ
+叩く運用（`nlm notebook list` 等。通常ユーザーのHOMEのまま実行する）。MCP経由にする場合のみ
 `ToolSearch` で `"notebooklm"` を検索してスキーマをロードする。
 
 ---
 
 ## Phase 1: 操作の受付
 
-ユーザーの依頼を以下のいずれかに分類し、対応するMCP Toolを呼び出す（ツール名は
-実際にToolSearchで取得した名称に従う。代表的な操作は以下）。
+ユーザーの依頼を以下のいずれかに分類し、対応する操作を `nlm` CLI で実行する（MCP経由にした場合は、
+ToolSearchで取得したツール名に従う。代表的な操作は以下）。
 
 | 依頼例 | 対応操作 |
 |---|---|
@@ -204,7 +211,6 @@ Phase 1へ進む。本プロジェクトではMCPサーバー登録はせず、`
 （2026-08-02実績：`--language`未指定でスライドを生成した結果、全編英語で出力された）。
 
 ```bash
-export HOME=/root
 nlm create slides "$NB" --language ja --format presenter_slides --focus "<訴求内容>" --confirm --json
 nlm create audio  "$NB" --language ja --format deep_dive       --focus "<訴求内容>" --confirm --json
 nlm create video  "$NB" --language ja --format explainer       --focus "<訴求内容>" --confirm --json
@@ -235,19 +241,16 @@ CMOのブログ制作フローで使う場合、以下の一連を自動実行�
 ```
 記事素材のURL収集（WebSearch）
       ↓
-NotebookLMへsource追加（本スキルのMCP操作）
+NotebookLMへsource追加（本スキルの操作）
       ↓
-Deep Research実行（本スキルのMCP操作）
+Deep Research実行（本スキルの操作）
       ↓
 結果取得・要約
       ↓
 成果物Markdown生成（projects/{プロジェクト}/cmo/成果物/）
       ↓
-該当役職のINDEX.md更新（CLAUDE.mdルール9準拠）
+該当役職のINDEX.md更新（プロジェクトに INDEX.md 運用がある場合）
 ```
-
-MCP経由の自動操作ではなく「手動でNotebookLMに貼り付ける指示書」が欲しい場合は、
-`notebooklm-blog-strategy` スキルを使う（本スキルとは用途が異なるため両方残す）。
 
 ---
 

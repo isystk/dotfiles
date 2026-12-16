@@ -9,11 +9,13 @@ export GEMINI_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxx
 # ChatGPT (OpenAI) APIキー
 export OPENAI_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxx
 
-# DeepSeek APIキー（deepseek-worker-ops スキルが使用。https://platform.deepseek.com/api_keys で発行）
+# DeepSeek APIキー（deepseek-worker-ops スキルと run claude-model が使用。https://platform.deepseek.com/api_keys で発行）
 export DEEPSEEK_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxx
 
-# DeepSeek モデル（未設定時は deepseek-flash。高精度が必要なときのみ deepseek-v4-pro。料金は高くなる）
-export DEEPSEEK_MODEL=deepseek-flash
+# GLM (Z.AI) APIキー（run claude-model が使用。https://z.ai/manage-apikey/apikey-list で発行）
+export ZAI_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxx
+
+# モデルは run claude-model 起動時に選択（一覧: ~/.config/claude-model/models.conf。DEEPSEEK_MODEL 等の上書きはしない）
 
 # Wordpress URL
 export WORDPRESS_URL=https://blog.example.com/wp-json/wp/v2
@@ -21,16 +23,13 @@ export WORDPRESS_URL=https://blog.example.com/wp-json/wp/v2
 # Wordpress APIキー (`echo "<ユーザー名>:<パスワード>" | base64` で生成)
 export WORDPRESS_KEY=xxxxxxxxxxxxxxxxxxxxxxxx
 
-# 許可するメールアドレス (Git commiter name/email for Playwright)
+# 許可するメールアドレス（pre-commit フックでのコミッター確認、notebooklm-mcp-ops のログイン案内で使用）
 export ALLOWED_EMAIL=xxxx@xxxx.com
 
 # run backup push/pull の同期先ディレクトリ（未設定時は /mnt/c/Users/{Windowsユーザー名}/backups）
 export BACKUP_DEST=/mnt/c/Users/xxxx/backups
 
-# run ask コマンドでAIに読み込ませたいコンテキスト
-export ASK_FILES
-typeset -T ASK_FILES ask_files
-ask_files=(
-  "~/dotfiles/README.md"
-  "~/dotfiles/documents/cheatsheet.md"
-)
+# agent-browser が使う Chrome プロファイル（ログイン状態を保持。--profile 省略時に使用）
+export AGENT_BROWSER_PROFILE=$HOME/.agent-browser/profiles/default
+# agent-browser の Chrome 起動引数（WSL2 の headed 表示で SVG アイコンが崩れるため GPU を無効化）
+export AGENT_BROWSER_ARGS=--disable-gpu

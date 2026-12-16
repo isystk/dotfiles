@@ -7,7 +7,7 @@ description: Use when ending a session, reaching a natural break point (a featur
 
 ## 概要
 
-セッション終了時に、作業内容・決定事項・次のアクションを引き継ぎファイル `HANDOVER.md` へ記録するスキル。次セッション開始時は `SessionStart` フック（`~/.claude/hooks/takeover.sh`）が自動的に未読の引き継ぎ内容を検出し、コンテキストへ注入する（takeover）。
+セッション終了時に、作業内容・決定事項・次のアクションを引き継ぎファイル `HANDOVER.md` へ記録するスキル。次セッション開始時は `SessionStart` フック（`~/.claude/hooks/takeover.sh`）が未読の `HANDOVER.md` の存在だけを検出し、`takeover` スキルで確認するかをユーザーへ尋ねるよう促す（本文は読まない。詳細は末尾の「セッション開始時の連携」）。
 
 参考: https://zenn.dev/ushironoko/articles/6b905435f3afe8
 
@@ -21,7 +21,7 @@ description: Use when ending a session, reaching a natural break point (a featur
 
 ## 手順
 
-1. `{プロジェクトルート}/HANDOVER.md` が Git 管理対象外か確認する。`.gitignore` に `HANDOVER.md` が無ければ追加する
+1. `{プロジェクトルート}/HANDOVER.md` が Git 管理対象外か `git check-ignore -q HANDOVER.md` で確認する（グローバルの excludesfile も含めて判定される）。無視されていなければ `.gitignore` に `HANDOVER.md` を追加する
 2. `date` コマンドで現在日時（ISO 8601）を取得する
 3. 下記フォーマットに沿って内容をまとめ、`{プロジェクトルート}/HANDOVER.md` へ**上書き保存**する（既存ファイルがあっても丸ごと置き換える）
 

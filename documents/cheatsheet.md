@@ -62,7 +62,7 @@
 |               | `y`                     | クリップボードへコピー                                            |
 |               | `R`                     | ツリー更新(Refresh)                                         |
 |               | `?`                     | ヘルプ表示                                                  |
-| **ClaudeCode** | `<leader>ac`            | ClaudeCode パネルの切替（herdr 内で起動中は herdr の右ペインで起動 / フォーカス。§5 参照） |
+| **ClaudeCode** | `<leader>ac`            | ClaudeCode パネルの切替（herdr 内で起動中は herdr の右ペインで起動 / フォーカス。§6 参照） |
 |               | `<leader>af`            | ClaudeCode パネルへフォーカス                                   |
 |               | `<leader>as` (visual)   | 選択範囲を ClaudeCode へ送信                                   |
 |               | `<leader>aa` / `<leader>ad` | 差分を承認(Accept) / 却下(Deny)                              |
@@ -115,6 +115,7 @@
 |           | `gone`               | リモートで削除済み (`[gone]`) のローカルブランチを一括削除 |
 |           | `cleanup`            | `main` にマージ済みのローカルブランチを削除         |
 | **確認・ログ** | `ll` / `ls`          | **グラフ付き詳細ログ** / 統計付き1行ログ          |
+|           | `lp`                 | 変更内容（差分）付きのログ                     |
 |           | `last`               | 直前のコミットの概要 (`log -1 --stat`)       |
 |           | `lu` / `lf`          | 作成者でログを検索 / ファイル名でログを検索           |
 |           | `bl`                 | 空白差分・移動/コピー元を考慮した `blame`         |
@@ -130,7 +131,7 @@
 
 ---
 
-### 3. Shell & OS 操作 (zsh)
+### 4. Shell & OS 操作 (zsh)
 
 `.zshrc` の操作。
 
@@ -140,9 +141,6 @@
 |                 | `[dir]` / `cd [dir]`              | ディレクトリ名のみで移動 / **【enhancd】** 曖昧検索移動                 |
 | **編集・AI**       | `vi` / `nvim-ide`                 | Neovim起動（Neo-tree非表示、`<C-n>`/`<leader>e`で手動表示） / パネル展開モードでNeovim起動（ClaudeCode+ターミナル+Neo-tree表示） |
 |                 | `history`                         | 日時付き履歴表示                                          |
-| **Claude Code**   | `deepseek on`                     | Claude Code の接続先を DeepSeek へ切替（そのターミナルセッションのみ。`claude` の再起動が必要）。`scripts/deepseek.zsh` を source するエイリアス。モデルは `DEEPSEEK_CC_MODEL`／`DEEPSEEK_MODEL`（既定 `deepseek-flash`）。APIキーは `DEEPSEEK_API_KEY`、未設定なら `~/.config/deepseek/api_key`（`DEEPSEEK_API_KEY_FILE` で変更）を読む |
-|                 | `deepseek off`                    | Anthropic（既定）へ戻す（そのターミナルセッションのみ。`claude` の再起動が必要） |
-|                 | `deepseek status`                 | 現在の切替状態（セッションの環境変数・`claude` ラッパーの有無・`~/.setenv.local` の残留ブロック）を表示 |
 | **比較**          | `diff` / `zdiff`                  | 標準的な差分表示 / zip内ファイルの差分表示                            |
 | **出力・連携**       | **`copy`**                        | コマンドの結果をクリップボードへコピー<br/>例：`echo "text" \| copy`     |
 |                 | **`open`**                        | ブラウザで指定したURLを開く<br/>例：`open https://www.google.com` |
@@ -152,23 +150,23 @@
 
 ---
 
-### 4. 独自スクリプト (run [コマンド])
+### 5. 独自スクリプト (run [コマンド])
 
 AI 連携や GitHub CLI のラッパー機能。
 
 | 分類               | コマンド                | 内容 / 実行例                                                  |
 |------------------|---------------------|-----------------------------------------------------------|
-| **生成**           | `pr-gen`            | 差分から PR 説明文を生成                                            |
-|                  | `blog-gen`          | Markdown 形式で記事を生成                                        |
-|                  | `blog-thumb`        | 記事タイトルからアイキャッチ画像を生成<br/>例：`run blog-thumb 'タイトル' out.png` |
-|                  | `slide-gen`         | Marp スライド・プレゼン原稿を生成                                      |
-|                  | `voice-gen`         | Markdown から音声を生成（VOICEVOX）                                 |
-|                  | `video-gen`         | PDF と音声から動画を生成                                            |
-|                  | `audio-transcribe`  | 音声ファイルの文字起こし（`file-task.sh`を利用）<br/>例：`run audio-transcribe meets.mp3` |
+| **AI**           | `claude-model`      | Claude Code の接続先とモデルを選んで `claude` を起動（引数なしでメニュー、`*` は現在の接続先）。既定プロファイル：`claude`（Anthropic 公式）/ `deepseek`（`deepseek-flash`）/ `deepseek-pro`（`deepseek-v4-pro`、サブエージェントは flash）/ `glm`（`glm-5.4[1m]`）/ `glm-flash`（`glm-5.3-flash[1m]`）。プロファイル以外の引数は `claude` へ転送<br/>例：`run claude-model` / `run claude-model deepseek` / `run claude-model glm -p "要約して"` / `run claude-model deepseek --cc-model <モデル名>`<br/>モデル一覧：`~/.config/claude-model/models.conf`（`provider|profile|main|small`。無ければコード内の既定一覧。新モデルは 1 行追加で対応）<br/>キー：`DEEPSEEK_API_KEY` または `~/.config/deepseek/api_key`、`ZAI_API_KEY` または `~/.config/zai/api_key` |
+|                  | `tts`               | 音声読み上げ（VOICEVOX）。引数なしは状態表示。`on` / `off` / `toggle` で Claude Code の読み上げを切り替え、`say` で任意の文字列を読み上げる（OFF 中でも読む）。`stop` で再生停止、`setup` でエンジン構築<br/>例：`run tts say 'ビルドが終わったのだ'` / `echo 'テスト' \| run tts say --speed 1.2`<br/>オプション：`--speaker N` / `--speed X` / `--max N` / `--bg`（裏で再生） / `--out FILE`（再生せず `.wav` / `.mp3` に保存） |
+| **生成**           | `blog-thumb`        | 記事タイトルからサムネイル画像を生成<br/>例：`run blog-thumb 'タイトル' out.png` |
+|                  | `qr`                | 文字列・URL から QR コードを生成。出力ファイル（`.png` / `.svg`）を省略すると端末に表示（暗い背景向け）<br/>例：`run qr 'https://example.com' out.png` / `run qr 'https://example.com'`<br/>オプション：`-s` 1 モジュールの大きさ（既定10）。要 `segno`（`python3 -m pip install segno`） |
 | **変換**           | `image-opt`         | 画像を Web 用に最適化（1200px・圧縮・EXIF 削除）。既定は元ファイルを残し同フォルダに `_web` 付きで出力<br/>例：`run image-opt ~/pics/a.jpg ~/pics/`<br/>オプション：`-w` 最大幅（既定1200） `-q` 品質（既定82） `-o` 出力先 `-i/--in-place` 元ファイルを上書き `-f/--format` 保存形式（`keep`/`jpg`/`webp`/`png`、拡張子は保存形式に合わせて補正）<br/>例（サムネイルを上書きJPEG化）：`run image-opt -i -f jpg -w 1200 -q 85 a.png` → `a.jpg` |
 |                  | `web-shot`          | Web ページを画像に変換                                             |
 |                  | `image-to-pdf`      | 画像を PDF に変換                                               |
-| **GitHub**         | `github`            | PR を選択して開く／チェックアウト／マージ／AI レビュー                          |
+| **GitHub**         | `pr-gen`            | 差分から PR 説明文を生成して PR 作成                                  |
+|                  | `github`            | PR を選択して開く／チェックアウト／マージ／AI レビュー                          |
+|                  | `repos`             | `~/projects` 配下の全リポジトリを並列 fetch し、ブランチ・未コミット件数・ahead/behind を 1 行ずつ一覧表示（`status` の複数リポジトリ版）<br/>例：`run repos` / `run repos --no-fetch` / `run repos ~/work`<br/>ルート：既定 `~/projects`。環境変数 `REPOS_ROOT` か引数で変更。`--no-fetch` で fetch を省略。上流未設定のブランチは `-` 表示 |
+|                  | `branch-clean`      | カレントリポジトリのマージ済みローカルブランチを一覧し、確認後に削除（`git branch -d`）<br/>基準は `origin/HEAD`（無ければ `origin/main` → `origin/master`）。現在のブランチと main / master / develop は対象外<br/>注意：squash / rebase マージ済みブランチは検出されない（手動で `git branch -D`） |
 | **データベース**    | `mysql`             | MySQL 操作（ログイン／インポート／エクスポート）                            |
 |                  | `mysql query`       | 指定 SQL を実行                                               |
 | **Docker**         | `docker`            | コンテナ操作（入る／ログ／差分／再起動／削除）                                |
@@ -182,24 +180,29 @@ AI 連携や GitHub CLI のラッパー機能。
 |                  | `netsec upnp`       | SSDP でルーター（IGD）を検出し、外部公開ポートマッピングを確認                        |
 |                  | `netsec audit`      | 上記全項目を実行して Markdown レポートを出力（メニューからは既定名 `~/net-audit-YYYYMMDD.md`）<br/>例：`run netsec audit --out ~/net-audit.md` |
 |                  | `netsec dnswin`     | Windows 側 `pktmon` で DNS を取得し WSL で解析（dnsTunneling 有効でも可）<br/>例：`run netsec dnswin --seconds 30`（UAC 承認が必要。`--keep` で pcapng を残す） |
-|                  | `netsec capture`    | Windows 側 `pktmon` でパケットを取得し pcapng 保存＋要約（通信相手ランキング・プロトコル内訳・DNS）。既定 30 秒<br/>例：`run netsec capture --ip 192.168.10.116 --port 443 --open`（UAC 承認要。`--open` で Windows の Wireshark に渡す）<br/>保存先：`%USERPROFILE%\netsec-captures\capture-YYYYmmdd-HHMMSS.pcapng`（`--out` で変更可）<br/>`--read <pcapng>` で保存済みファイルを要約だけやり直せる。件数は pktmon が同一パケットを複数コンポーネントで記録するため実数より多い（実測 5〜8 倍。順位は有効）。全パケット 30 秒で約 270 MB → `--pkt-size 128` で軽くなる<br/>`--sites` で「接続したサイト（ドメイン単位）」一覧を出す（DNS 応答＋TLS SNI、Wireshark 同梱 `tshark.exe` を使用）。例：`run netsec capture --seconds 60 --pkt-size 128 --sites`<br/>**調べ方の型**：①取得開始 → ②調べたい操作を1つだけ行う → ③`PEER` とサイト一覧を読む。URL のパス・検索語は暗号化で不可（ページ履歴はブラウザ履歴で見る） |
+|                  | `netsec capture`    | Windows 側 `pktmon` でパケットを取得し pcapng 保存＋要約（通信相手ランキング・プロトコル内訳・DNS）。既定 30 秒<br/>例：`run netsec capture --ip 192.0.2.116 --port 443 --open`（UAC 承認要。`--open` で Windows の Wireshark に渡す）<br/>保存先：`%USERPROFILE%\netsec-captures\capture-YYYYmmdd-HHMMSS.pcapng`（`--out` で変更可）<br/>`--read <pcapng>` で保存済みファイルを要約だけやり直せる。件数は pktmon が同一パケットを複数コンポーネントで記録するため実数より多い（実測 5〜8 倍。順位は有効）。全パケット 30 秒で約 270 MB → `--pkt-size 128` で軽くなる<br/>`--sites` で「接続したサイト（ドメイン単位）」一覧を出す（DNS 応答＋TLS SNI、Wireshark 同梱 `tshark.exe` を使用）。例：`run netsec capture --seconds 60 --pkt-size 128 --sites`<br/>**調べ方の型**：①取得開始 → ②調べたい操作を1つだけ行う → ③`PEER` とサイト一覧を読む。URL のパス・検索語は暗号化で不可（ページ履歴はブラウザ履歴で見る） |
 |                  | `netsec external`   | 公開IPを取得し、第三者スキャンDB（Shodan InternetDB）から「外から見えるポート」を確認。自前スキャンはしない |
-| **ファイル**        | `backup push`       | `~/.backup-files`記載のパスを同期先ディレクトリへバックアップ（BACKUP_DEST未設定時は`/mnt/c/Users/{ユーザー}/backups`） |
+|                  | `secrets-scan`      | リポジトリの秘密情報を手動スキャン。`gitleaks`（Git 履歴含む。Git 管理外はファイル走査）と `git-secrets` のうち導入済みのものを実行。値は `--redact` で伏せて表示<br/>例：`run secrets-scan` / `run secrets-scan ~/projects/foo`（既定はカレント）<br/>検出ありなら終了コード 1。どちらも未導入ならエラー |
+| **ファイル**        | `backup push`       | （WSL専用）`~/.backup-files`記載のパスを同期先ディレクトリへバックアップ（BACKUP_DEST未設定時は`/mnt/c/Users/{ユーザー}/backups`） |
 |                  | `backup pull`       | 同期先ディレクトリからローカルへリストア                                      |
 |                  | `backup check-sync` | 最後の同期日時を表示し、必要ならバックアップを実行（Zshログイン時にWSLのみ自動実行）        |
 |                  | `file-clean`        | .DS_Store 等のメタデータファイルを削除                                 |
 |                  | `file-crlf`         | CRLF ファイルを検出して LF へ変換                                    |
+|                  | `serve`             | ディレクトリをローカル HTTP サーバーで公開し、ブラウザで開く（`web-shot` や Marp の確認用）<br/>例：`run serve`（カレント・8000）/ `run serve 8080 ./dist` / `run serve --no-open`<br/>引数：`[ポート] [ディレクトリ] [--no-open]`。ブラウザは `open`（Mac）→ `wslview` → `xdg-open` → `explorer.exe`（WSL）の順で最初に見つかったもので開く。無ければ開かない。`127.0.0.1` のみに bind（LAN には公開しない）。Ctrl+C で停止 |
 | **エディタ**        | `vscode backup / restore`      | VSCode の設定ファイルをバックアップ / リストア                     |
 |                  | `antigravity backup / restore` | Antigravity の設定ファイルをバックアップ / リストア                |
 | **メンテナンス**    | `doctor`            | 依存コマンドの有無を一括チェック（必須が不足なら終了コード1）                        |
-|                  | `update-all`        | apt・mise・npm グローバル・AI CLI をまとめて更新                            |
+|                  | `status`            | dotfiles の状態を一括表示（未コミット・上流との差・最終バックアップ・リンク切れ）                |
+|                  | `link-fix`          | `doctor` / `status` が検出した無効なシンボリックリンクを確認後に再作成（対象は `run.sh` の `DOTFILE_LINKS`）<br/>リンク以外の実体が居座っている場合は `*.bak.日時` へ退避してからリンクを張る。dotfiles 側に実体が無いものはスキップ |
+|                  | `update-all`        | apt（Mac は brew）・mise・npm グローバル・AI CLI をまとめて更新                         |
 |                  | `wsl-interop`       | powershell.exe 連携が壊れた際の応急処置（binfmt_misc 再登録）               |
 |                  | `wsl-compact`       | WSL の ext4.vhdx 肥大化対策。`fstrim`後、別 PowerShell で`wsl --shutdown`→`--set-sparse true`を実行（WSLが停止する。初回のみ） |
+|                  | `disk`              | ディスク使用量を表示（ファイルシステム別／上位ディレクトリ 15 件／`docker system df`）。`wsl-compact` や `docker prune` の前段確認用<br/>例：`run disk` / `run disk /var` （既定は `$HOME`） |
 |                  | `port`              | 待受（LISTEN）ポートの一覧を表示し、選択して操作する。行頭のラベルで環境を判別：`[WSL]` WSL 内 / `[Win]` Windows 側（WSL から `netstat.exe`・`tasklist.exe` 経由）/ `[Mac]` / `[Linux]`<br/>操作：**詳細を見る**（プロセス情報・接続数・開いているソケット・Windows はコマンドライン）、**接続元を見る**（接続中の相手 IP:ポートを件数付きで表示。TCP の行のみ表示）、**終了する**（SIGTERM / Windows は `taskkill`）、**強制終了する**（SIGKILL / `taskkill /F`）。終了系は y/N 確認。操作後は一覧へ戻る<br/>例：`run port`（一覧から選択）、`run port 6006`（ポート直接指定）<br/>注意：Docker 公開ポートは kill せず `docker stop <コンテナ>` を案内。他ユーザー所有のプロセスは、パスワード不要の sudo が使えるときだけ名前を表示（無ければ `-`、操作は詳細のみ）。Windows の保護・管理者プロセスは昇格せず、管理者 PowerShell で実行するコマンドを案内 |
 
 ---
 
-### 5. herdr (AI コーディングエージェント用ターミナルワークスペース)
+### 6. herdr (AI コーディングエージェント用ターミナルワークスペース)
 
 mise でインストール（`.config/mise/config.toml`）。`herdr` はセッション永続型で、各ペインの Claude Code の状態（作業中 / 承認待ち）を検出する。
 
@@ -221,7 +224,7 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 
 ---
 
-### 6. VSCode拡張機能 (自作)
+### 7. VSCode拡張機能 (自作)
 
 `editors/VSCode/vscode-extensions/` に同梱しているLaravel向け自作拡張機能。
 
@@ -233,3 +236,46 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 | **laravel-goto-config**        | PHP/Blade内の`config()`呼び出しにカーソルを合わせ「定義へ移動」（`F12` / `Ctrl+クリック`）で対応する設定ファイルへジャンプ |
 | **laravel-goto-route**         | PHP/Blade内の`route()`呼び出しにカーソルを合わせ「定義へ移動」（`F12` / `Ctrl+クリック`）で対応するルート定義へジャンプ |
 | **laravel-blade-goto-vite**    | Blade内の`@vite()`ディレクティブにカーソルを合わせ「定義へ移動」（`F12` / `Ctrl+クリック`）で対象アセットファイルへジャンプ |
+
+---
+
+### 8. Claude Code スキル (dotfiles 管理)
+
+`.claude/skills/`（`~/.claude/skills` のリンク先）にあるスキル。全プロジェクトで使える。依頼文に近い言い方をすると自動で選ばれる。名前を指定するときは `/スキル名`。
+一覧の確認: `ls ~/.claude/skills`。スキルを追加・削除・改名したら、この表も更新する。プロジェクト固有のスキルは各リポジトリの `.claude/skills/` にあり、ここには含めない。
+
+| 分類                | スキル                        | 内容 / 使うとき                                                        |
+|-------------------|----------------------------|------------------------------------------------------------------|
+| **GitHub / レビュー** | `github-pr-create`         | プルリクエストを作成する                                                     |
+|                   | `github-pr-review`         | PR をレビューし、MUST / IMO / NITS / ASK のラベル付きでインラインコメントを投稿                |
+|                   | `github-pr-respond`        | PR の未解決レビュー指摘を修正して push し、各スレッドへ返信                              |
+|                   | `github-pr-knowledge`      | マージ済み PR とレビュー指摘から知見を抽出し、`CLAUDE.local.md` に蓄積                    |
+|                   | `herdr-reviewr-open`       | 作業中、または別リポジトリの編集差分を herdr の reviewr プラグインで表示                    |
+| **計画・設計・文書**      | `grill-me`                 | 計画や設計について、共通理解になるまで一問一答で詰める                                      |
+|                   | `rule-template-sync`       | `rule-templates/` から、対象プロジェクトに必要なルールを選んで `.claude/rules/` に配置     |
+|                   | `issue-summary`            | チケットの URL などを読み、「要件・課題と対応案」の箇条書きを固定の書式でまとめる（チケット・報告用）           |
+|                   | `japanese-infographic`     | 日本語のインフォグラフィックを HTML / SVG で組んで PNG に書き出す（自動検査付き。画像にする依頼全般）      |
+|                   | `gslides-maker`            | Google スライドで編集できる演出付きのプレゼン資料を、キャッチフレーズと構成の検討から作る            |
+|                   | `frontend-design`          | UI を新規に作る・作り直すときの、見た目の方向性・タイポグラフィの指針                             |
+| **セッション運用**       | `handover`                 | セッション終了時に `HANDOVER.md` へ引き継ぎ内容を記録（`/handover`）                  |
+|                   | `takeover`                 | 新しいセッションの開始時に `HANDOVER.md` を読み、要約して既読にする                        |
+|                   | `tts`                      | 音声読み上げの ON / OFF・状態確認・指定テキストの読み上げ・VOICEVOX の構築        |
+|                   | `find-skills`              | 目的に合うスキルを探し、`npx skills add` で導入する                               |
+|                   | `serena`                   | 複数ファイルのシンボル改名など、Serena MCP が必要なときだけ使う                           |
+| **調査・取得**         | `notebooklm-mcp-ops`       | NotebookLM を MCP 経由で操作（ノートブック作成、ソース追加、Deep Research）            |
+|                   | `youtube-fetch`            | YouTube の字幕・ライブチャット（リプレイ）を取得して要約・分析                             |
+|                   | `video-archive-downloader` | yt-dlp で動画・配信アーカイブをダウンロード（コマンド作成も）                             |
+|                   | `tradingview-capture`      | agent-browser のブラウザで TradingView を操作し、チャートの PNG / MP4 を撮る         |
+|                   | `colab-video-gen`          | Google Colab の GPU（Wan2.2）で短い動画素材（音声なし）を生成                       |
+|                   | `agent-browser`            | agent-browser CLI でブラウザを操作する（ログイン済みプロファイルを使用）                    |
+|                   | `reverse-engineer-anything`| バイナリ・Electron・Web・APK などを REA で解析する                              |
+| **点検・保守**         | `check-privacy-and-secrets`| リポジトリ内の秘密情報・個人情報・プロジェクト固有データを段階的にスキャンし、リスクを判定                    |
+|                   | `os-update-check`          | OS パッケージ・開発ツール（winget / brew / mise / npm / pip）の更新有無を確認            |
+|                   | `worker-ops`               | DeepSeek・GLM（z.ai）など安価モデルに作業（下書き・実装の叩き台・大量ファイルの機械的編集）を委任。機密情報を含む作業には使わない        |
+| **発信・マーケ**        | `x-post-writer`            | ブログ記事や文章を、X 用の単一ツイート（500文字以内）に整形                                |
+|                   | `marketing-psychology`     | マーケティングに心理学を応用する（購買行動・価値の感じ方の整理）                                |
+|                   | `marketing-ideas`          | ソフトウェア製品の集客・成長施策のアイデア出し                                          |
+|                   | `content-strategy`         | 何を書くか・どれを優先するかのコンテンツ計画                                           |
+|                   | `copywriting`              | ホームページ・LP・料金ページ等の文章と見出しの作成・改稿                                   |
+|                   | `seo-audit`                | SEO の点検と、流入減・順位が上がらない原因の診断                                      |
+|                   | `ai-seo`                   | ChatGPT・AI Overviews などの AI 回答で引用・推奨されるための対策                        |

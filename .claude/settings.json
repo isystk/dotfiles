@@ -5,6 +5,7 @@
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "80",
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "500000",
     "CLAUDE_COST_LIMIT_TOKENS": "30000000",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "haiku",
     "CLAUDE_CODE_PLUGIN_DIRS": "~/dotfiles/.claude/mods/session-hub:~/dotfiles/.claude/mods/effort-router"
   },
   "includeCoAuthoredBy": false,
@@ -289,7 +290,9 @@
   "enabledPlugins": {
     "genshijin@genshijin": true,
     "superpowers@superpowers-marketplace": true,
-    "php-lsp@claude-plugins-official": true
+    "php-lsp@claude-plugins-official": true,
+    "security-guidance@claude-plugins-official": true,
+    "codex@openai-codex": true
   },
   "extraKnownMarketplaces": {
     "genshijin": {
@@ -303,11 +306,18 @@
         "source": "github",
         "repo": "obra/superpowers-marketplace"
       }
+    },
+    "openai-codex": {
+      "source": {
+        "source": "github",
+        "repo": "openai/codex-plugin-cc"
+      }
     }
   },
   "language": "Japanese",
   "alwaysThinkingEnabled": true,
-  "effortLevel": "medium",
+  "effortLevel": "high",
+  "advisorModel": "opus",
   "autoUpdatesChannel": "latest",
   "tui": "fullscreen",
   "voice": {

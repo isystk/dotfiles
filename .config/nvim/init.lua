@@ -625,7 +625,34 @@ require('lazy').setup({
 
   -- --- 外観・UI ---
   { 'tomasr/molokai' },
-  { 'itchyny/lightline.vim' },
+  {
+    'itchyny/lightline.vim',
+    init = function()
+      -- Copilotの状態をステータスライン右側に常時表示する(無効・エラー時は赤)。
+      -- 状態判定は _G.__copilot_status(want_ng)(「3. 外観・挙動設定」で定義)。
+      vim.cmd([[
+        function! LightlineCopilotOk() abort
+          return luaeval('_G.__copilot_status(false)')
+        endfunction
+        function! LightlineCopilotNg() abort
+          return luaeval('_G.__copilot_status(true)')
+        endfunction
+      ]])
+      vim.g.lightline = {
+        active = {
+          right = {
+            { 'lineinfo' },
+            { 'percent' },
+            { 'fileformat', 'fileencoding', 'filetype' },
+            { 'copilot_ng', 'copilot_ok' }, -- 先頭が右端。右側セクションの最左に出す
+          },
+        },
+        component_function = { copilot_ok = 'LightlineCopilotOk' },
+        component_expand = { copilot_ng = 'LightlineCopilotNg' },
+        component_type = { copilot_ng = 'error' },
+      }
+    end,
+  },
   {
     'lukas-reineke/indent-blankline.nvim',
     main = 'ibl',
@@ -1209,6 +1236,16 @@ require('lazy').setup({
         typescript = { 'eslint' },
         javascriptreact = { 'eslint' },
         typescriptreact = { 'eslint' },
+        php = { 'phpcs' },
+      }
+      -- 未使用変数だけを検出するローカル専用ruleset(プロジェクトには影響しない)
+      local phpcs = require('lint').linters.phpcs
+      phpcs.cmd = vim.fn.expand('~/.config/composer/vendor/bin/phpcs')
+      phpcs.args = {
+        '-q',
+        '--report=json',
+        '--standard=' .. vim.fn.stdpath('config') .. '/phpcs/ruleset.xml',
+        '-',
       }
       vim.api.nvim_create_autocmd({ 'BufWritePost', 'BufReadPost', 'InsertLeave' }, {
         callback = function()
@@ -1720,8 +1757,9 @@ require('lazy').setup({
         end,
       })
 
-      -- ファイルを開くたびNeo-treeを追従させる(reveal)
-      vim.api.nvim_create_autocmd('BufEnter', {
+      -- ファイルを開くたび・ファイルウィンドウへ移動(クリック含む)するたびNeo-treeを追従させる(reveal)
+      -- BufEnterのみだと、同じバッファを表示中のウィンドウ間の移動やツリーを後から開いた場合に発火せず展開されないため、WinEnterも対象にする
+      vim.api.nvim_create_autocmd({ 'BufEnter', 'WinEnter' }, {
         group = augroup,
         callback = function()
           if vim.g.__claudecode_skip_neotree_reveal then
@@ -1795,14 +1833,37 @@ require('lazy').setup({
     opts = {
       suggestion = { enabled = false }, -- ghost text表示はblink.cmp側の補完候補に統合するため無効化
       panel      = { enabled = false },
+      filetypes  = { markdown = true }, -- 既定で無効のmarkdownでもCopilotを有効化
     },
+    config = function(_, opts)
+      require('copilot').setup(opts)
+
+      -- 無効・エラー状態に気付けるよう、悪化した瞬間に通知しステータスラインも更新する
+      if require('copilot.client').is_disabled() then
+        vim.notify('Copilot: 起動に失敗し無効化されています(:Copilot status で確認)', vim.log.levels.ERROR)
+      end
+
+      local last_status
+      require('copilot.status').register_status_notification_handler(function(data)
+        local s = (data.status or ''):lower()
+        vim.schedule(function()
+          -- 同じ異常状態が続く間は再通知しない(遷移時のみ)
+          if (s == 'warning' or s == 'error') and s ~= last_status then
+            local msg = (data.message or '') ~= '' and data.message or data.status
+            vim.notify('Copilot: ' .. msg, vim.log.levels.WARN)
+          end
+          last_status = s
+          pcall(vim.fn['lightline#update'])
+        end)
+      end)
+    end,
   },
   {
     'saghen/blink.cmp',
     version = '1.*',
     dependencies = { 'fang2hou/blink-copilot' },
     opts = {
-      keymap = { preset = 'default' },
+      keymap = { preset = 'super-tab' },
       completion = { documentation = { auto_show = true } },
       sources = {
         default = { 'lsp', 'path', 'snippets', 'buffer', 'copilot' },
@@ -1832,10 +1893,71 @@ vim.opt.virtualedit = 'block'
 vim.opt.laststatus  = 2
 vim.opt.equalalways = false
 
+-- Copilotの状態判定(lightlineのcomponentから呼ぶ)。
+-- want_ng=true: 異常(OFF/未起動/ERR)のときだけ 'Copilot:xxx' を返す(赤表示用)
+-- want_ng=false: 異常以外のとき 'Copilot:xxx' を返す
+-- InsertEnter前はcopilot未ロードのため require せず '-' を返す(起動を遅らせない)
+_G.__copilot_status = function(want_ng)
+  local label, ng
+  if not package.loaded['copilot.client'] then
+    label, ng = '-', false
+  else
+    local client = require('copilot.client')
+    local data = require('copilot.status').data
+    local st = (data.status or ''):lower()
+    if client.is_disabled() then
+      label, ng = 'OFF', true
+    elseif not client.get() then
+      label, ng = '未起動', true
+    elseif st == 'error' or st == 'warning' then
+      label, ng = 'ERR', true
+    elseif not client.buf_is_attached(0) then
+      label, ng = '対象外', false
+    else
+      label, ng = 'OK', false
+    end
+  end
+  if ng ~= want_ng then return '' end
+  return 'Copilot:' .. label
+end
+-- :Copilot disable 等はイベントが無いため、カーソル停止時にlightlineを再評価する
+vim.api.nvim_create_autocmd('CursorHold', {
+  callback = function() pcall(vim.fn['lightline#update']) end,
+})
+
 -- 外部(Claude Code、git reset等)によるファイル変更を自動検知して再読込する
 vim.opt.autoread = true
 vim.api.nvim_create_autocmd({ 'FocusGained', 'BufEnter', 'WinEnter', 'CursorHold', 'CursorHoldI', 'TermLeave' }, {
   command = 'checktime',
+})
+
+-- ブランチ切替(.git/HEAD の書き換え)を検知して phpactor を再起動する
+-- (長時間セッションでブランチを切り替えると phpactor の解決結果が古くなり gd が効かなくなるため)
+local git_head_watchers = {}
+vim.api.nvim_create_autocmd('LspAttach', {
+  group = vim.api.nvim_create_augroup('PhpactorRestartOnBranchSwitch', { clear = true }),
+  callback = function(args)
+    local client = vim.lsp.get_client_by_id(args.data.client_id)
+    if not client or client.name ~= 'phpactor' or not client.root_dir then return end
+    local res = vim.system({ 'git', 'rev-parse', '--absolute-git-dir' }, { cwd = client.root_dir, text = true }):wait()
+    if res.code ~= 0 then return end
+    local git_dir = vim.trim(res.stdout)
+    if git_head_watchers[git_dir] then return end
+    local watcher = vim.uv.new_fs_event()
+    local timer = vim.uv.new_timer()
+    -- git は HEAD を rename で置き換えるため、ファイルではなくディレクトリを監視して HEAD だけ拾う
+    watcher:start(git_dir, {}, function(err, fname)
+      if err or fname ~= 'HEAD' then return end
+      -- rebase 等で連続して書き換わるため 1 秒デバウンス
+      timer:stop()
+      timer:start(1000, 0, vim.schedule_wrap(function()
+        vim.cmd('checktime')
+        vim.cmd('lsp restart phpactor')
+        vim.notify('ブランチ切替を検知: phpactor を再起動しました')
+      end))
+    end)
+    git_head_watchers[git_dir] = watcher
+  end,
 })
 
 -- インデント
@@ -1857,6 +1979,32 @@ vim.opt.wildmenu = true
 vim.opt.history  = 5000
 vim.opt.mouse    = 'a'
 
+-- セッション復元などで filetype が空のまま残ったファイルバッファは、色も診断も出ないので、
+-- 入った時点で判定し直し、判定できたら lint も走らせる。
+-- nvim-lint は lazy ロードで、復元されたバッファではイベントが発火せず設定が走らないため、
+-- プラグイン設定の外に置く(require で nvim-lint がロードされる)
+vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWinEnter' }, {
+  callback = function(args)
+    if vim.bo[args.buf].filetype ~= '' or vim.bo[args.buf].buftype ~= '' or vim.api.nvim_buf_get_name(args.buf) == '' then
+      return
+    end
+    vim.cmd('filetype detect')
+    if vim.bo[args.buf].filetype ~= '' then
+      require('lint').try_lint()
+    end
+  end,
+})
+
+-- 診断を VSCode(Error Lens) 風に表示する: 該当箇所に波線、行末に本文、重大度の高いものを優先
+vim.diagnostic.config({
+  virtual_text = { prefix = '●', spacing = 2, source = 'if_many' },
+  underline = true,
+  signs = true,
+  severity_sort = true,
+  update_in_insert = false,
+  float = { border = 'rounded', source = true },
+})
+
 -- Molokai カスタム配色
 local mycolors_group = vim.api.nvim_create_augroup('MyColors', { clear = true })
 vim.api.nvim_create_autocmd('ColorScheme', {
@@ -1867,6 +2015,12 @@ vim.api.nvim_create_autocmd('ColorScheme', {
     vim.cmd('highlight Comment     ctermfg=22 guifg=#008800')
     vim.cmd('highlight Visual      ctermfg=8  guifg=#EEEEEE')
     vim.cmd('highlight MatchParen  cterm=underline gui=underline guibg=NONE')
+
+    -- 診断の下線を VSCode と同じ波線にする(sp で線の色だけを付け、文字色は変えない)
+    vim.cmd('highlight DiagnosticUnderlineError cterm=undercurl gui=undercurl guisp=#f92672')
+    vim.cmd('highlight DiagnosticUnderlineWarn  cterm=undercurl gui=undercurl guisp=#e6db74')
+    vim.cmd('highlight DiagnosticUnderlineInfo  cterm=undercurl gui=undercurl guisp=#66d9ef')
+    vim.cmd('highlight DiagnosticUnderlineHint  cterm=undercurl gui=undercurl guisp=#75715e')
 
     -- render-markdown.nvim: デフォルトはtreesitterの@markup系グループにリンクされるが、
     -- molokaiでは定義が薄く見出し/コードブロックのコントラストが弱いため明示的に上書きする
@@ -2558,3 +2712,59 @@ if vim.env.WSL_DISTRO_NAME then
     return default_paste(lines, phase)
   end
 end
+
+-- 長時間セッションでメモリが増える問題の調査用。:NvimMem で RSS と増加要因の候補を表示する。
+-- バッファはロード済みのみをバイト数降順に並べる(get_offset(-1)は最終行の開始バイト位置)。
+vim.api.nvim_create_user_command('NvimMem', function()
+  local function proc_status(pattern)
+    local ok, file = pcall(io.open, '/proc/self/status', 'r')
+    if not ok or not file then
+      return nil
+    end
+    local content = file:read('a')
+    file:close()
+    return tonumber(content:match(pattern))
+  end
+
+  local function to_mb(kb)
+    return kb and string.format('%.1f MB', kb / 1024) or 'n/a(non-Linux)'
+  end
+
+  print(string.format(
+    'memory: RSS=%s HWM=%s swap=%s',
+    to_mb(proc_status('VmRSS:%s*(%d+)')),
+    to_mb(proc_status('VmHWM:%s*(%d+)')),
+    to_mb(proc_status('VmSwap:%s*(%d+)'))
+  ))
+  print(string.format(
+    'state: loaded_buffers=%d listed_buffers=%d autocmds=%d lsp_clients=%d',
+    #vim.fn.getbufinfo({ bufloaded = 1 }),
+    #vim.fn.getbufinfo({ buflisted = 1 }),
+    #vim.api.nvim_get_autocmds({}),
+    #vim.lsp.get_clients()
+  ))
+
+  local buffers = vim.fn.getbufinfo({ bufloaded = 1 })
+  local total = 0
+  for _, b in ipairs(buffers) do
+    local ok, size = pcall(vim.api.nvim_buf_get_offset, b.bufnr, -1)
+    b._size = ok and size or 0
+    total = total + b._size
+  end
+  table.sort(buffers, function(a, b)
+    return a._size > b._size
+  end)
+
+  print(string.format('buffer_bytes_total=%.1f MB', total / 1024 / 1024))
+  for i = 1, math.min(#buffers, 15) do
+    local b = buffers[i]
+    print(string.format(
+      '  #%-4d %9.2f MB mod=%d %-8s %s',
+      b.bufnr,
+      b._size / 1024 / 1024,
+      b.changed,
+      b.buftype ~= '' and b.buftype or 'file',
+      b.name ~= '' and b.name or '[No Name]'
+    ))
+  end
+end, { desc = 'nvimのRSSとロード済みバッファの内訳を表示' })

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ログイン失敗時の表示改善</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="base.css">
+</head>
+<!-- 高さ固定にせず、行数に合わせて縦に伸ばす（data-height 無し） -->
+<body data-width="1600">
+  <div class="title banner"><div><div class="tag">サンプル案件 / ログイン画面</div><h1>ログイン失敗時の表示を分かりやすくする</h1></div></div>
+
+  <div class="section">
+    <div class="band left plain">要件・課題と対応案</div>
+    <div class="pair">
+      <div class="need"><b>失敗理由が分からない</b>どの失敗でも「エラーが発生しました」と表示される。</div>
+      <div class="arrow"><i data-icon="arrow-right"></i></div>
+      <div class="fix"><b>理由別のメッセージを出す</b>認証失敗・ロック・通信エラーの3種類に分けて表示する。</div>
+    </div>
+    <div class="pair">
+      <div class="need"><b>再試行の回数制限が見えない</b>5回失敗すると、予告なくロックされる。</div>
+      <div class="arrow"><i data-icon="arrow-right"></i></div>
+      <div class="fix"><b>残り回数を表示する</b>3回目の失敗から「あと○回でロック」を出す。</div>
+    </div>
+    <div class="pair">
+      <div class="need"><b>ロック中の問い合わせ先が不明</b>解除方法がどこにも書かれていない。</div>
+      <div class="arrow"><i data-icon="arrow-right"></i></div>
+      <div class="fix"><b>解除手順へのリンクを付ける</b>ロック時のメッセージにヘルプへのリンクを追加する。</div>
+    </div>
+  </div>
+
+  <div class="grid g2 stretch">
+    <div class="panel">
+      <div class="bold" style="color:var(--green);font-size:20px;margin-bottom:6px"><i class="ico" data-icon="circle-check"></i> 確認できたこと</div>
+      <ul class="dots"><li>3種類の失敗で、それぞれ別のメッセージが出る（開発環境で確認）。</li><li>残り回数は3回目以降のみ表示される。</li></ul>
+    </div>
+    <div class="panel">
+      <div class="bold" style="color:var(--gray);font-size:20px;margin-bottom:6px"><i class="ico" data-icon="info"></i> 対象外・残課題</div>
+      <ul class="dots"><li>多要素認証の画面は今回の対象外。</li><li>文言の英語版は未確認。</li></ul>
+    </div>
+  </div>
+
+  <div class="footer">確認環境: 開発環境（本番は未確認）</div>
+</body>
+</html>
