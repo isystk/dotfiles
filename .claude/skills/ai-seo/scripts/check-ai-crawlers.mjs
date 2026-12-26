@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Audit robots.txt rules and optional CDN/WAF responses for AI search, retrieval,
-// and training user agents (aligned with skills/ai-seo/SKILL.md Step 4).
-// Zero external dependencies; requires Node.js 18+.
+// AI 検索・取得・学習向けのユーザーエージェントを対象に、robots.txt のルールと
+// CDN/WAF の応答を監査する（skills/ai-seo/SKILL.md の Step 4 に対応）。
+// 外部依存なし。Node.js 18+ が必要。
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const AI_BOTS = [
-  // Search discovery
+  // 検索での発見用
   { token: 'OAI-SearchBot', purpose: 'search-discovery', owner: 'OpenAI (ChatGPT Search)', httpCrawler: true, userAgent: 'OAI-SearchBot/1.0 (+https://openai.com/searchbot)' },
   { token: 'PerplexityBot', purpose: 'search-discovery', owner: 'Perplexity', httpCrawler: true, userAgent: 'PerplexityBot/1.0 (+https://perplexity.ai/perplexitybot)' },
   { token: 'Claude-SearchBot', purpose: 'search-discovery', owner: 'Anthropic (Claude)', httpCrawler: true, userAgent: 'Claude-SearchBot/1.0 (+https://support.anthropic.com)' },
@@ -15,18 +15,18 @@ export const AI_BOTS = [
   { token: 'Googlebot', purpose: 'search-discovery', owner: 'Google Search / AI Overviews / AI Mode', httpCrawler: true, userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' },
   { token: 'Bingbot', purpose: 'search-discovery', owner: 'Bing / Copilot / ChatGPT index', httpCrawler: true, userAgent: 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)' },
 
-  // User-triggered retrieval
+  // ユーザー操作による取得用
   { token: 'ChatGPT-User', purpose: 'user-retrieval', owner: 'OpenAI (ChatGPT user fetch)', httpCrawler: true, userAgent: 'ChatGPT-User/1.0 (+https://openai.com/bot)', note: 'OpenAI states robots.txt rules may not apply to user-triggered fetches.' },
   { token: 'Claude-User', purpose: 'user-retrieval', owner: 'Anthropic (Claude user fetch)', httpCrawler: true, userAgent: 'Claude-User/1.0 (+https://support.anthropic.com)' },
   { token: 'Perplexity-User', purpose: 'user-retrieval', owner: 'Perplexity (user fetch)', httpCrawler: true, userAgent: 'Perplexity-User/1.0 (+https://perplexity.ai/perplexity-user)', note: 'Perplexity states Perplexity-User generally ignores robots.txt for user-requested fetches.' },
   { token: 'meta-externalfetcher', purpose: 'user-retrieval', owner: 'Meta AI (user fetch)', httpCrawler: true, userAgent: 'meta-externalfetcher/1.0 (+https://developers.facebook.com/docs/sharing/webmasters/web-crawlers)', note: 'Meta states meta-externalfetcher may bypass robots.txt.' },
 
-  // Potential model training
+  // モデル学習の可能性があるもの
   { token: 'GPTBot', purpose: 'training', owner: 'OpenAI (model training)', httpCrawler: true, userAgent: 'GPTBot/1.0 (+https://openai.com/gptbot)' },
   { token: 'ClaudeBot', purpose: 'training', owner: 'Anthropic (model training)', httpCrawler: true, userAgent: 'ClaudeBot/1.0 (+https://support.anthropic.com)' },
   { token: 'meta-externalagent', purpose: 'training', owner: 'Meta (model training)', httpCrawler: true, userAgent: 'meta-externalagent/1.0 (+https://developers.facebook.com/docs/sharing/webmasters/web-crawlers)' },
 
-  // Google product control
+  // Google 製品の制御用
   { token: 'Google-Extended', purpose: 'product-control', owner: 'Google (Gemini training and grounding)', httpCrawler: false, note: 'Standalone robots.txt product token, not a separate HTTP crawler; does not affect Google Search.' },
 ];
 
@@ -119,14 +119,14 @@ export function parseArgs(argv) {
 
 export function parseRobotsTxt(text) {
   const cleaned = String(text || '').replace(/^\uFEFF/, '');
-  const lines = cleaned.split(/\r\n|\r|\n/); // RFC 9309 allows CR-only line endings
+  const lines = cleaned.split(/\r\n|\r|\n/); // RFC 9309 は CR のみの改行も許容する
   const groups = [];
   let current = null;
   let seenRuleInGroup = false;
 
   for (const rawLine of lines) {
     const noComment = rawLine.split('#')[0].trim();
-    // Blank lines don't end a group (Google ignores them); a User-agent line after rules does.
+    // 空行ではグループを終えない（Google は無視する）。ルールの後の User-agent 行で終わる。
     if (!noComment) continue;
 
     const colonIdx = noComment.indexOf(':');
@@ -147,7 +147,7 @@ export function parseRobotsTxt(text) {
       seenRuleInGroup = true;
       current.rules.push({ directive: field, pattern: value });
     } else if (current && seenRuleInGroup) {
-      // Other group directives (e.g. crawl-delay) stay in group without starting a new one.
+      // crawl-delay など他のグループ指令は、新しいグループを始めずに同じグループに残す。
     }
   }
 
@@ -155,9 +155,9 @@ export function parseRobotsTxt(text) {
   return groups;
 }
 
-// Matches a robots.txt path pattern (`*` wildcards, optional trailing `$`) without a regex, so a
-// hostile robots.txt can't make matching backtrack exponentially. Placing each literal piece at
-// its earliest position is enough for `*`-only patterns.
+// robots.txt のパスパターン（`*` ワイルドカード、末尾 `$` 任意）を正規表現なしで照合する。
+// 悪意ある robots.txt による指数的なバックトラックを避けるため。各固定文字列を最も早い位置に
+// 置けば `*` のみのパターンには十分。
 export function robotsPatternMatches(pattern, path) {
   const anchoredEnd = pattern.endsWith('$');
   const parts = (anchoredEnd ? pattern.slice(0, -1) : pattern).split('*');
@@ -178,7 +178,7 @@ export function evaluateBotAccess(groups, botToken, targetPath = '/') {
   const normalizedToken = botToken.toLowerCase();
   const normalizedPath = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
 
-  // Per RFC 9309, named groups replace the wildcard group for that bot.
+  // RFC 9309 に従い、名前付きグループがあればワイルドカードグループより優先する。
   const namedGroups = groups.filter((g) => g.agents.includes(normalizedToken));
   const wildcardGroups = groups.filter((g) => g.agents.includes('*'));
 
@@ -196,7 +196,7 @@ export function evaluateBotAccess(groups, botToken, targetPath = '/') {
   let bestMatch = null;
 
   for (const rule of rules) {
-    // An empty Disallow directive means allow everything; it matches nothing to block.
+    // 空の Disallow は全許可を意味し、ブロック対象に何も一致しない。
     if (rule.pattern === '') continue;
     if (!robotsPatternMatches(rule.pattern, normalizedPath)) continue;
 
@@ -490,7 +490,16 @@ async function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+// シンボリックリンク経由で実行された場合に import.meta.url（実パス）と一致させるため realpath で解決する
+let entryUrl = null;
+if (process.argv[1]) {
+  try {
+    entryUrl = pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    entryUrl = pathToFileURL(process.argv[1]).href;
+  }
+}
+if (import.meta.url === entryUrl) {
   main().catch((err) => {
     console.error(`Error: ${err.message}`);
     process.exitCode = 1;

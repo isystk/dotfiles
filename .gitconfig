@@ -91,8 +91,6 @@
 
     # pull・push
     up = pull --rebase        # 最新を取り込んで自分のコミットを上に乗せる
-    pu = push -u origin       # 初回push時に上流ブランチも同時に設定
-    pf = push --force-with-lease # rebase後に比較的安全にforce push
 
     # rebase
     r1 = rebase -i HEAD~       # 1つ前のコミットをまとめて修正・削除・分割（r2, r3...も同様）

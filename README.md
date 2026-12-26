@@ -122,7 +122,7 @@ sudo apt update && sudo apt install -y zsh fzy git-lfs ripgrep
 │   ├── nvim/             # Neovim設定
 │   ├── voicevox/         # VOICEVOX読み辞書設定
 │   └── wsl/              # WSL設定 (wsl.conf, resolv.conf)
-├── .gemini               # Gemini&Antigravity設定
+├── .gemini               # Gemini設定
 ├── .github                # PRテンプレート等
 ├── .gitconfig            # Git設定
 ├── .gitignore / .gitignore_global # Git除外設定
@@ -130,7 +130,6 @@ sudo apt update && sudo apt install -y zsh fzy git-lfs ripgrep
 ├── .setenv.mac / .wsl / .linux / .local.example # OS固有の環境変数
 ├── .zshrc                # Zsh設定
 ├── editors/              # 開発エディタ設定（各ディレクトリのrsync.sh push/pullで手動反映）
-│   ├── Antigravity/      # Antigravity設定
 │   ├── PhpStorm/         # PhpStorm設定
 │   └── VSCode/           # VSCode設定
 ├── mac/                  # macOS固有設定 (mise.mac.toml / install.sh 実行時のみ反映)

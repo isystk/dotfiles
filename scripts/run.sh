@@ -124,6 +124,16 @@ case "${1:-help}" in
         "${SCRIPT_DIR}/qr.py" "${@:2}"
         ;;
 
+    ## PCのスピーカー出力（システム音声）を録音（Windows/WSL。--micで自分の声も合成／-s 秒数／Ctrl+C／stopで停止）
+    audio-rec)
+        "${SCRIPT_DIR}/audio_rec.py" "${@:2}"
+        ;;
+
+    ## 音声・動画ファイルをローカルWhisperで文字起こし（--srt／-m モデル／-l 言語）
+    transcribe)
+        "${SCRIPT_DIR}/transcribe.py" "${@:2}"
+        ;;
+
     #[変換]
 
     ## 画像をWeb用に最適化（1200px・圧縮・EXIF削除）
@@ -376,30 +386,6 @@ case "${1:-help}" in
         esac
         ;;
 
-    antigravity)
-        case "${2}" in
-
-            ## Antigravityの設定ファイルをバックアップ
-            backup)
-                pushd "${BASE_DIR}/editors/Antigravity"
-                ./rsync.sh pull
-                popd
-                ;;
-
-            ## Antigravityの設定ファイルをリストア
-            restore)
-                pushd "${BASE_DIR}/editors/Antigravity"
-                ./rsync.sh push
-                popd
-                ;;
-
-            *)
-                usage >&2
-                exit 1
-                ;;
-        esac
-        ;;
-
     #[メンテナンス]
 
     ## 依存コマンドを一括チェック
@@ -433,7 +419,8 @@ case "${1:-help}" in
         check opt git-secrets "コミット時の機密検査"
         check opt gitleaks   "コミット時の機密検査 / secrets-scan"
         check opt shellcheck "シェルスクリプト静的解析"
-        check opt ffmpeg    "Claude Code スキル (動画・画面キャプチャ)"
+        check opt ffmpeg    "Claude Code スキル (動画・画面キャプチャ) / audio-rec (wav・mp3変換)"
+        check opt uv        "transcribe (初回セットアップ)"
         check opt ai-cli     "pr-gen / blog-thumb"
         check opt claude     "Claude Code"
         check opt play       "tts (音声再生・SoX)"

@@ -91,6 +91,8 @@ get_diff_files() {
 # OSに応じてURLをブラウザで開く関数
 # 引数: 開きたいURL
 open_browser() {
+    # 引数なしはカレントディレクトリを開く
+    [ $# -eq 0 ] && set -- .
     if [ -n "$IS_MAC" ]; then
         /usr/bin/open "$@"
     elif [ -n "$IS_WSL" ]; then

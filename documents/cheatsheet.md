@@ -107,8 +107,6 @@
 |           | `fixup <commit>`     | 指定コミットへのfixupを作り autosquash で即統合   |
 |           | `wip`                | 作業途中の内容を一時コミット (`--no-verify`)      |
 | **同期**    | `up`                 | 同期,up,最新の取得と再配置 (`pull --rebase`) |
-|           | `pu`                 | 初回プッシュと追跡設定 (`push -u origin`)    |
-|           | `pf`                 | rebase後の安全なforce push (`--force-with-lease`) |
 | **ブランチ**  | `ba` / `br` / `bv`   | 全ブランチ / リモートのみ / 追跡先付き表示          |
 |           | `recent`             | 最近コミットしたブランチ15件を新しい順に表示           |
 |           | `bd`                 | ローカルブランチを強制削除                     |
@@ -160,6 +158,8 @@ AI 連携や GitHub CLI のラッパー機能。
 |                  | `tts`               | 音声読み上げ（VOICEVOX）。引数なしは状態表示。`on` / `off` / `toggle` で Claude Code の読み上げを切り替え、`say` で任意の文字列を読み上げる（OFF 中でも読む）。`stop` で再生停止、`setup` でエンジン構築<br/>例：`run tts say 'ビルドが終わったのだ'` / `echo 'テスト' \| run tts say --speed 1.2`<br/>オプション：`--speaker N` / `--speed X` / `--max N` / `--bg`（裏で再生） / `--out FILE`（再生せず `.wav` / `.mp3` に保存） |
 | **生成**           | `blog-thumb`        | 記事タイトルからサムネイル画像を生成<br/>例：`run blog-thumb 'タイトル' out.png` |
 |                  | `qr`                | 文字列・URL から QR コードを生成。出力ファイル（`.png` / `.svg`）を省略すると端末に表示（暗い背景向け）<br/>例：`run qr 'https://example.com' out.png` / `run qr 'https://example.com'`<br/>オプション：`-s` 1 モジュールの大きさ（既定10）。要 `segno`（`python3 -m pip install segno`） |
+|                  | `audio-rec`         | PC のスピーカー出力（システム音声）を録音。WSL から `powershell.exe` 経由で Windows の WASAPI loopback を使う（追加 exe・DLL 不要、既定の再生デバイスのみ）。**Mac は未対応**<br/>例：`run audio-rec out.wav -s 10`（10 秒録音） / `run audio-rec out.mp3`（停止するまで録音） / `run audio-rec stop`（別端末から停止） / `run audio-rec meet.mp3 --mic`（会議を相手と自分の声ごと録音）<br/>`-m/--mic`：既定のマイクも同時録音して合成（Meet 等の会議向け）。**ヘッドホン推奨**（スピーカーだと相手の声がマイクにも回り込み二重に入る）<br/>停止：`-s` 秒数 / `Ctrl+C` / `run audio-rec stop`。出力は `.wav`（16bit）か `.mp3`、省略時は `rec-日時.wav`（カレントに書けなければ `~`）。要 `ffmpeg`。起動から録音開始まで 1〜2 秒かかる |
+|                  | `transcribe`        | 音声・動画ファイルをローカル Whisper（faster-whisper）で文字起こし。セグメントごとに `[mm:ss] テキスト` で表示し、入力と同じ場所に `<名前>.txt` を出力<br/>例：`run transcribe rec.wav` / `run transcribe meet.mp3 --srt` / `run transcribe video.mp4 -o out/`<br/>オプション：`-o/--out` 出力先ディレクトリ `--srt` SRT 字幕も出力 `-m/--model`（既定 `small`。`tiny` / `base` / `small` / `medium` / `large-v3` 等） `-l/--language`（既定 `ja`。`auto` で自動判定） `--setup` 依存のインストールのみ<br/>初回実行時に `~/.local/share/transcribe/venv` へ faster-whisper を自動導入（`uv` を優先し、無ければ `python3 -m venv` + `pip`）し、モデルを `~/.cache/transcribe/models` にダウンロードする |
 | **変換**           | `image-opt`         | 画像を Web 用に最適化（1200px・圧縮・EXIF 削除）。既定は元ファイルを残し同フォルダに `_web` 付きで出力<br/>例：`run image-opt ~/pics/a.jpg ~/pics/`<br/>オプション：`-w` 最大幅（既定1200） `-q` 品質（既定82） `-o` 出力先 `-i/--in-place` 元ファイルを上書き `-f/--format` 保存形式（`keep`/`jpg`/`webp`/`png`、拡張子は保存形式に合わせて補正）<br/>例（サムネイルを上書きJPEG化）：`run image-opt -i -f jpg -w 1200 -q 85 a.png` → `a.jpg` |
 |                  | `web-shot`          | Web ページを画像に変換                                             |
 |                  | `image-to-pdf`      | 画像を PDF に変換                                               |
@@ -190,7 +190,6 @@ AI 連携や GitHub CLI のラッパー機能。
 |                  | `file-crlf`         | CRLF ファイルを検出して LF へ変換                                    |
 |                  | `serve`             | ディレクトリをローカル HTTP サーバーで公開し、ブラウザで開く（`web-shot` や Marp の確認用）<br/>例：`run serve`（カレント・8000）/ `run serve 8080 ./dist` / `run serve --no-open`<br/>引数：`[ポート] [ディレクトリ] [--no-open]`。ブラウザは `open`（Mac）→ `wslview` → `xdg-open` → `explorer.exe`（WSL）の順で最初に見つかったもので開く。無ければ開かない。`127.0.0.1` のみに bind（LAN には公開しない）。Ctrl+C で停止 |
 | **エディタ**        | `vscode backup / restore`      | VSCode の設定ファイルをバックアップ / リストア                     |
-|                  | `antigravity backup / restore` | Antigravity の設定ファイルをバックアップ / リストア                |
 | **メンテナンス**    | `doctor`            | 依存コマンドの有無を一括チェック（必須が不足なら終了コード1）                        |
 |                  | `status`            | dotfiles の状態を一括表示（未コミット・上流との差・最終バックアップ・リンク切れ）                |
 |                  | `link-fix`          | `doctor` / `status` が検出した無効なシンボリックリンクを確認後に再作成（対象は `run.sh` の `DOTFILE_LINKS`）<br/>リンク以外の実体が居座っている場合は `*.bak.日時` へ退避してからリンクを張る。dotfiles 側に実体が無いものはスキップ |
@@ -250,6 +249,8 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 |                   | `github-pr-review`         | PR をレビューし、MUST / IMO / NITS / ASK のラベル付きでインラインコメントを投稿                |
 |                   | `github-pr-respond`        | PR の未解決レビュー指摘を修正して push し、各スレッドへ返信                              |
 |                   | `github-pr-knowledge`      | マージ済み PR とレビュー指摘から知見を抽出し、`CLAUDE.local.md` に蓄積                    |
+|                   | `multi-review`             | 影響範囲・バグ・脆弱性を3人のエージェントで並列にレビューし、結果を1つにまとめる                 |
+|                   | `impact-review`            | 変更の影響範囲と考慮漏れをレビュー（未コミット差分・コミット・PR）                             |
 |                   | `herdr-reviewr-open`       | 作業中、または別リポジトリの編集差分を herdr の reviewr プラグインで表示                    |
 | **計画・設計・文書**      | `grill-me`                 | 計画や設計について、共通理解になるまで一問一答で詰める                                      |
 |                   | `rule-template-sync`       | `rule-templates/` から、対象プロジェクトに必要なルールを選んで `.claude/rules/` に配置     |
@@ -257,6 +258,7 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 |                   | `japanese-infographic`     | 日本語のインフォグラフィックを HTML / SVG で組んで PNG に書き出す（自動検査付き。画像にする依頼全般）      |
 |                   | `gslides-maker`            | Google スライドで編集できる演出付きのプレゼン資料を、キャッチフレーズと構成の検討から作る            |
 |                   | `frontend-design`          | UI を新規に作る・作り直すときの、見た目の方向性・タイポグラフィの指針                             |
+|                   | `script-writer`            | 台本（解説・ドラマ・司会・応対）と短編小説を、裏取りと担当別レビューつきで作る            |
 | **セッション運用**       | `handover`                 | セッション終了時に `HANDOVER.md` へ引き継ぎ内容を記録（`/handover`）                  |
 |                   | `takeover`                 | 新しいセッションの開始時に `HANDOVER.md` を読み、要約して既読にする                        |
 |                   | `tts`                      | 音声読み上げの ON / OFF・状態確認・指定テキストの読み上げ・VOICEVOX の構築        |
@@ -269,6 +271,8 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 |                   | `colab-video-gen`          | Google Colab の GPU（Wan2.2）で短い動画素材（音声なし）を生成                       |
 |                   | `agent-browser`            | agent-browser CLI でブラウザを操作する（ログイン済みプロファイルを使用）                    |
 |                   | `reverse-engineer-anything`| バイナリ・Electron・Web・APK などを REA で解析する                              |
+| **動画制作**          | `remotion-video-studio`    | 台本から縦型ショートを作る（Remotion + VOICEVOX + Docker）                      |
+|                   | `motion-graphics-kit`      | Remotion の動画に、矢印・強調枠・テロップなどの動きの部品を足す                          |
 | **点検・保守**         | `check-privacy-and-secrets`| リポジトリ内の秘密情報・個人情報・プロジェクト固有データを段階的にスキャンし、リスクを判定                    |
 |                   | `os-update-check`          | OS パッケージ・開発ツール（winget / brew / mise / npm / pip）の更新有無を確認            |
 |                   | `worker-ops`               | DeepSeek・GLM（z.ai）など安価モデルに作業（下書き・実装の叩き台・大量ファイルの機械的編集）を委任。機密情報を含む作業には使わない        |

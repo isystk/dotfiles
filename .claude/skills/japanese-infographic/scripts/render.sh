@@ -1,24 +1,22 @@
 #!/bin/bash
-# infographic.html を PNG に書き出し、レイアウトを自動検査する（Playwright の公式 Docker イメージを使う。プロジェクトの環境に依存しない）
+# infographic.html を PNG に書き出し、レイアウトを自動検査する（ブラウザ操作は agent-browser CLI。検査と書き出しは render.cjs）
 # 使い方: render.sh <HTMLのあるフォルダ> [出力PNG名]
 #   例: render.sh tmp/infographic/login-fix login-fix.png
 # 検査エラーがあれば終了コード 1（PNG と qa.json は出力する）
 # 環境変数:
-#   PLAYWRIGHT_IMAGE / PLAYWRIGHT_VERSION  イメージと、npm の playwright のバージョン（両方そろえる）
 #   JP_FONT_REGULAR / JP_FONT_BOLD         日本語フォントのパス（未指定なら自動で探す。Bold が無ければ Regular で代用）
 set -euo pipefail
 
 DIR=${1:?"HTML のあるフォルダを指定してください"}
 OUT=${2:-infographic.png}
-IMAGE=${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.63.0-noble}
-PW_VERSION=${PLAYWRIGHT_VERSION:-1.63.0}
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 ASSETS_DIR=$(cd "$SCRIPT_DIR/../assets" && pwd)
 FONT_DIRS=(/usr/share/fonts /usr/local/share/fonts "$HOME/.fonts" "$HOME/.local/share/fonts" "$HOME/Library/Fonts" /Library/Fonts)
 
 [ -f "$DIR/infographic.html" ] || { echo "$DIR/infographic.html がありません" >&2; exit 1; }
 DIR=$(cd "$DIR" && pwd)
-command -v docker >/dev/null || { echo "docker が使えません" >&2; exit 1; }
+command -v agent-browser >/dev/null || { echo "agent-browser が使えません" >&2; exit 1; }
+command -v node >/dev/null || { echo "node が使えません" >&2; exit 1; }
 
 # 日本語フォントの候補を優先順に出す（Noto Sans CJK の定位置 → 各フォント置き場の Noto Sans CJK/JP → fc-list の日本語フォント）
 font_candidates() {
@@ -63,14 +61,9 @@ fi
 BOLD=${JP_FONT_BOLD:-$(find_font Bold)}
 { [ -n "$BOLD" ] && [ -f "$BOLD" ]; } || BOLD=$REG
 
-# フォントは読み取り専用でコンテナの /fonts に渡し（コンテナには日本語フォントが無いため）、@font-face を fonts.css に書く
-FONT_MOUNTS=(-v "$REG:/fonts/jp-regular.${REG##*.}:ro")
-FACE_R="/fonts/jp-regular.${REG##*.}"
-FACE_B=$FACE_R
-if [ "$BOLD" != "$REG" ]; then
-  FONT_MOUNTS+=(-v "$BOLD:/fonts/jp-bold.${BOLD##*.}:ro")
-  FACE_B="/fonts/jp-bold.${BOLD##*.}"
-fi
+# 見つけたフォントを file:// で参照する @font-face を fonts.css に書く（OS のフォント設定に依存しない）
+FACE_R="file://$REG"
+FACE_B="file://$BOLD"
 if [ "$FACE_B" = "$FACE_R" ]; then
   # Bold が別ファイルで無い場合は、同じフォント（可変フォントなら全ウェイト）を 100〜900 に当てる
   printf '@font-face { font-family:"NotoJP"; src:url("%s"); font-weight:100 900; }\n' "$FACE_R" > "$DIR/fonts.css"
@@ -84,11 +77,8 @@ fi
 cp "$ASSETS_DIR/base.css" "$DIR/base.css"
 echo "日本語フォント: $REG (Bold: $BOLD)"
 
-# playwright の npm パッケージは、コンテナ内の /tmp に入れる（初回はダウンロードが走る）
 rc=0
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e OUT_NAME="$OUT" \
-  -v "$DIR:/work" "${FONT_MOUNTS[@]}" -v "$SCRIPT_DIR/render.cjs:/render/render.cjs:ro" -v "$ASSETS_DIR/icons:/assets/icons:ro" \
-  "$IMAGE" sh -c "cd /tmp && npm init -y >/dev/null && npm i playwright@$PW_VERSION --no-audit --no-fund --loglevel=error >/dev/null && NODE_PATH=/tmp/node_modules node /render/render.cjs" || rc=$?
+WORK_DIR="$DIR" ICONS_DIR="$ASSETS_DIR/icons" OUT_NAME="$OUT" node "$SCRIPT_DIR/render.cjs" || rc=$?
 
 echo "出力: $DIR/$OUT（検査結果: $DIR/qa.json）"
 exit $rc

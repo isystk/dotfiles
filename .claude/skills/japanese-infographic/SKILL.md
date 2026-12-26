@@ -8,7 +8,7 @@ description: 日本語のビジネス・技術解説向けインフォグラフ�
 ## Goal
 
 原稿（文章・箇条書き・調査結果）を、1枚の見やすい PNG にする。
-画像生成 AI に描かせず、HTML / CSS / SVG で組んで Playwright で書き出す。日本語が正確で、後から直せる。
+画像生成 AI に描かせず、HTML / CSS / SVG で組んで agent-browser で書き出す。日本語が正確で、後から直せる。
 
 - 色・部品は標準スタイル（`references/style.md`）。レイアウトは**毎回、内容に合わせて選ぶ**（`references/layouts.md`）。
 - 書き出しのたびに、文字のはみ出し・重なり・小さすぎる文字などを自動検査する。
@@ -54,11 +54,10 @@ description: 日本語のビジネス・技術解説向けインフォグラフ�
 
 - UML・アーキテクチャ・シーケンス図・ER 図などの構造図 → `diagram-design`（導入していれば）
 - グラフ・ダッシュボード → `dataviz`
-- 要件・課題と対応案を箇条書きでまとめる → `issue-summary`（画像にするときは、本スキルの「課題と対応案」レイアウトを使う）
 
 ## 5. 注意
 
-- 書き出しは Playwright の公式 Docker イメージを使う（`PLAYWRIGHT_IMAGE` と `PLAYWRIGHT_VERSION` で変更可。両方そろえる）。初回はコンテナ内で playwright の npm パッケージをダウンロードする。
+- 書き出しはホストの `agent-browser` と `node` を使う（Docker は不要）。実行ごとに使い捨てのプロファイルで Chrome を起動するので、他の agent-browser セッションとは衝突しない。
 - 日本語フォントは `render.sh` が自動で探し、`fonts.css` を作る（探索順は環境変数 `JP_FONT_REGULAR` / `JP_FONT_BOLD` → Noto Sans CJK → `~/.fonts` の Noto Sans JP → `fc-list :lang=ja`）。見つからなければエラーで止まる。
 - ホスト側に残るのは作業フォルダ内のファイル（`infographic.html`・`fonts.css`・`base.css`・`qa.json`・PNG）だけ。
 - 環境によっては、ガードフックが `rm -rf` をブロックする。削除は `rm` か `rm -r` を使う。

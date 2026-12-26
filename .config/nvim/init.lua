@@ -1060,13 +1060,13 @@ require('lazy').setup({
 
             local file_win = find_win_by_marker('is_file_win')
             if not file_win or not vim.api.nvim_win_is_valid(file_win) then
-              -- マーカー付きウィンドウが残ってない場合、terminal/neo-tree以外の
-              -- 適当なウィンドウを探して代用する
+              -- マーカー付きウィンドウが残ってない場合、通常ファイルのウィンドウを
+              -- 探して代用する(terminal/neo-tree/ghpr/フロートは除外)
               for _, win in ipairs(vim.api.nvim_list_wins()) do
                 local buf = vim.api.nvim_win_get_buf(win)
-                local buftype = vim.bo[buf].buftype
-                local ft = vim.bo[buf].filetype
-                if buftype ~= 'terminal' and ft ~= 'neo-tree' and ft ~= 'ghpr' then
+                local cfg = vim.api.nvim_win_get_config(win)
+                local floating = cfg.relative and cfg.relative ~= ''
+                if not floating and vim.bo[buf].buftype == '' then
                   file_win = win
                   break
                 end
@@ -1076,17 +1076,9 @@ require('lazy').setup({
             if file_win and vim.api.nvim_win_is_valid(file_win) then
               vim.api.nvim_set_current_win(file_win)
             else
-              -- 表示先が1つも残ってない場合は新規作成。カレントがneo-treeだと
-              -- 分割時に幅・表示モードが崩れるため、先にneo-tree以外へ退避する
-              if vim.bo.filetype == 'neo-tree' then
-                for _, win in ipairs(vim.api.nvim_list_wins()) do
-                  if vim.bo[vim.api.nvim_win_get_buf(win)].filetype ~= 'neo-tree' then
-                    vim.api.nvim_set_current_win(win)
-                    break
-                  end
-                end
-              end
-              vim.cmd('vsplit')
+              -- 表示先が1つも残ってない場合は新規作成。カレントがサイドバーでも
+              -- 幅が潰れないよう、右端の中央カラム位置に開く
+              vim.cmd('botright vsplit')
             end
             vim.cmd('edit ' .. vim.fn.fnameescape(file_path))
             vim.w[0].is_file_win = true
@@ -1269,6 +1261,10 @@ require('lazy').setup({
     -- <C-n>/<leader>eはgit_statusパネルも連動させるためconfig内でtoggle_neotree_panelsへ紐付ける
     opts = {
       close_if_last_window = true,
+      -- ファイルの開き先から除外するウィンドウ。指定すると既定値が置き換わるため既定の4つも列挙する。
+      -- ghpr(自前のPR一覧)を除外しないと、diff終了直後など直前ウィンドウの履歴が無いときに
+      -- PR一覧パネルへファイルが開かれてしまう
+      open_files_do_not_replace_types = { 'terminal', 'Trouble', 'qf', 'edgy', 'ghpr' },
       filesystem = {
         hijack_netrw_behavior = 'disabled', -- ディレクトリ引数起動時のneo-tree自動オープンを止める(デフォルト非表示)
         use_libuv_file_watcher = true, -- ファイル追加/削除/変更を監視して自動更新(Shift+R不要)。Claudeが作ったファイルも反映される
