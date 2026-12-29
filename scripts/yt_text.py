@@ -2,13 +2,14 @@
 """YouTube の字幕（自動生成含む）とライブチャット（リプレイ）を取得する。
 
 yt-dlp をサブプロセスで呼び出し、json3 字幕 / VTT 字幕 / ライブチャット JSONL を
-解析して読みやすいテキスト（または JSON）で標準出力に出す。
+解析して読みやすいテキスト（または JSON）で標準出力に出す。--summary では ai-cli に渡して要約する。
 """
 
 import argparse
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -18,6 +19,7 @@ ID_RE = re.compile(r"(?:v=|youtu\.be/|shorts/|live/|embed/|/v/)([A-Za-z0-9_-]{11
 BARE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 CJK_RE = re.compile(r"[぀-ヿ㐀-鿿＀-￯]")
 SENT_END = "。．！？!?."
+SUMMARY_TEMPLATE = "yt-summary"
 
 
 def find_ytdlp():
@@ -27,12 +29,11 @@ def find_ytdlp():
             found = str(cand)
             break
     if not found:
-        import shutil
         found = shutil.which("yt-dlp")
     if not found:
         die(
             "yt-dlp が見つかりません。次でインストールしてください:\n"
-            '  uv tool install "yt-dlp[default]"'
+            '  mise install（または uv tool install "yt-dlp[default]"）'
         )
     return found
 
@@ -354,8 +355,25 @@ def parse_chat(path):
     return out
 
 
+def summarize(result):
+    """字幕とチャットを ai-cli に渡して要約を表示し、終了コードを返す。"""
+    if not result["subtitles"]:
+        die("字幕がないため要約できません。音声から文字起こしする場合:\n"
+            "  run yt-dl <URL> --audio\n"
+            "  run transcribe <保存した mp3>")
+    if not shutil.which("ai-cli"):
+        die("ai-cli が見つかりません。install.sh を実行してください")
+    lines = [f"タイトル: {result['title']}", f"チャンネル: {result['uploader'] or '-'}", "", "# 字幕"]
+    lines += [f"[{row['t']}] {row['text']}" for row in result["subtitles"]]
+    if result["chat"]:
+        lines += ["", "# チャット"]
+        lines += [f"[{row['t']}] {row['author'] or '?'}: {row['text']}" for row in result["chat"]]
+    print("AI で要約中...", file=sys.stderr)
+    return subprocess.run(["ai-cli", "-t", SUMMARY_TEMPLATE], input="\n".join(lines), text=True).returncode
+
+
 def main():
-    parser = argparse.ArgumentParser(description="YouTube 字幕・チャット取得")
+    parser = argparse.ArgumentParser(prog="run yt-text", description="YouTube の字幕とライブチャットを取得する")
     parser.add_argument("target", help="YouTube の URL または動画ID")
     parser.add_argument("--langs", default="ja,en", help="字幕言語の優先順（カンマ区切り、既定 ja,en）")
     parser.add_argument("--no-subs", action="store_true", help="字幕を取得しない")
@@ -363,15 +381,18 @@ def main():
     parser.add_argument("--chat-seconds", type=int, default=60, help="進行中ライブのチャット捕捉秒数（既定60）")
     parser.add_argument("--chat-limit", type=int, default=0, help="表示するチャット件数の上限（0=全件）")
     parser.add_argument("--json", action="store_true", help="JSON で標準出力")
-    parser.add_argument("--out", help="作業ディレクトリ（既定 ~/.cache/youtube-fetch/<id>）")
+    parser.add_argument("--summary", action="store_true", help="AI で要約する（字幕とチャットを ai-cli の設定先へ送信する）")
+    parser.add_argument("--out", help="作業ディレクトリ（既定 ~/.cache/yt-text/<id>）")
     parser.add_argument("--cookies", help="Netscape 形式の Cookie ファイル")
     parser.add_argument("--cookies-from-browser", help="yt-dlp の --cookies-from-browser に渡す値")
     args = parser.parse_args()
+    if args.summary and (args.json or args.no_subs):
+        parser.error("--summary は --json / --no-subs と同時に指定できません")
 
     video_id = normalize_id(args.target)
     url = f"https://www.youtube.com/watch?v={video_id}"
     ytdlp = find_ytdlp()
-    workdir = Path(args.out).expanduser() if args.out else Path.home() / ".cache" / "youtube-fetch" / video_id
+    workdir = Path(args.out).expanduser() if args.out else Path.home() / ".cache" / "yt-text" / video_id
     workdir.mkdir(parents=True, exist_ok=True)
 
     meta = get_metadata(ytdlp, url, args.cookies, args.cookies_from_browser)
@@ -396,7 +417,7 @@ def main():
     if not args.no_subs:
         lang, kind = pick_language(meta, langs)
         if not lang:
-            print("警告: 字幕トラックがありません（自動字幕なし）。音声からの文字起こしは未対応です", file=sys.stderr)
+            print("警告: 字幕トラックがありません（自動字幕なし）。音声から文字起こしする場合は run yt-dl --audio と run transcribe を使ってください", file=sys.stderr)
         else:
             entries = download_subtitles(ytdlp, url, workdir, lang, args.cookies, args.cookies_from_browser)
             merged = merge_entries(entries)
@@ -419,6 +440,9 @@ def main():
                 {"t": ts(c["ms"] / 1000.0), "author": c["author"], "text": c["text"], "kind": c["kind"], "amount": c.get("amount", "")}
                 for c in chat
             ]
+
+    if args.summary:
+        sys.exit(summarize(result))
 
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))

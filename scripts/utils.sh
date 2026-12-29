@@ -106,20 +106,6 @@ open_browser() {
     fi
 }
 
-# OSに応じてパスをエクスプローラーで開く関数
-# 引数: 開きたいフォルダパス
-open_explorer() {
-    if [ -n "$IS_MAC" ]; then
-        open "${1:-.}"
-    elif [ -n "$IS_WSL" ]; then
-        explorer.exe "${1:-.}"
-    elif [ -n "$IS_LINUX" ]; then
-        xdg-open "${1:-.}"
-    else
-        echo "Unsupported OS"
-    fi
-}
-
 # OSに応じてクリップボードにコピーする関数
 # 引数: コピーしたいテキスト
 copy_clipboard() {

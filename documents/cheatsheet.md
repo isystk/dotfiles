@@ -141,8 +141,7 @@
 |                 | `history`                         | 日時付き履歴表示                                          |
 | **比較**          | `diff` / `zdiff`                  | 標準的な差分表示 / zip内ファイルの差分表示                            |
 | **出力・連携**       | **`copy`**                        | コマンドの結果をクリップボードへコピー<br/>例：`echo "text" \| copy`     |
-|                 | **`open`**                        | ブラウザで指定したURLを開く<br/>例：`open https://www.google.com` |
-|                 | **`explorer`**                    | エクスプローラーで指定したURLを開く<br/>例：`explorer .`             |
+|                 | **`open`**                        | URL をブラウザで、フォルダをファイルマネージャーで開く（引数なしはカレントディレクトリ）<br/>例：`open https://www.google.com` / `open .` |
 | **キー操作**        | `Ctrl + r`                        | 履歴からコマンドを検索                                         |
 |                 | `Tab` / `→`                       | 強力な入力補完 / オートサジェストを確定                               |
 
@@ -161,8 +160,11 @@ AI 連携や GitHub CLI のラッパー機能。
 |                  | `audio-rec`         | PC のスピーカー出力（システム音声）を録音。WSL から `powershell.exe` 経由で Windows の WASAPI loopback を使う（追加 exe・DLL 不要、既定の再生デバイスのみ）。**Mac は未対応**<br/>例：`run audio-rec out.wav -s 10`（10 秒録音） / `run audio-rec out.mp3`（停止するまで録音） / `run audio-rec stop`（別端末から停止） / `run audio-rec meet.mp3 --mic`（会議を相手と自分の声ごと録音）<br/>`-m/--mic`：既定のマイクも同時録音して合成（Meet 等の会議向け）。**ヘッドホン推奨**（スピーカーだと相手の声がマイクにも回り込み二重に入る）<br/>停止：`-s` 秒数 / `Ctrl+C` / `run audio-rec stop`。出力は `.wav`（16bit）か `.mp3`、省略時は `rec-日時.wav`（カレントに書けなければ `~`）。要 `ffmpeg`。起動から録音開始まで 1〜2 秒かかる |
 |                  | `transcribe`        | 音声・動画ファイルをローカル Whisper（faster-whisper）で文字起こし。セグメントごとに `[mm:ss] テキスト` で表示し、入力と同じ場所に `<名前>.txt` を出力<br/>例：`run transcribe rec.wav` / `run transcribe meet.mp3 --srt` / `run transcribe video.mp4 -o out/`<br/>オプション：`-o/--out` 出力先ディレクトリ `--srt` SRT 字幕も出力 `-m/--model`（既定 `small`。`tiny` / `base` / `small` / `medium` / `large-v3` 等） `-l/--language`（既定 `ja`。`auto` で自動判定） `--setup` 依存のインストールのみ<br/>初回実行時に `~/.local/share/transcribe/venv` へ faster-whisper を自動導入（`uv` を優先し、無ければ `python3 -m venv` + `pip`）し、モデルを `~/.cache/transcribe/models` にダウンロードする |
 | **変換**           | `image-opt`         | 画像を Web 用に最適化（1200px・圧縮・EXIF 削除）。既定は元ファイルを残し同フォルダに `_web` 付きで出力<br/>例：`run image-opt ~/pics/a.jpg ~/pics/`<br/>オプション：`-w` 最大幅（既定1200） `-q` 品質（既定82） `-o` 出力先 `-i/--in-place` 元ファイルを上書き `-f/--format` 保存形式（`keep`/`jpg`/`webp`/`png`、拡張子は保存形式に合わせて補正）<br/>例（サムネイルを上書きJPEG化）：`run image-opt -i -f jpg -w 1200 -q 85 a.png` → `a.jpg` |
-|                  | `web-shot`          | Web ページを画像に変換                                             |
-|                  | `image-to-pdf`      | 画像を PDF に変換                                               |
+|                  | `web-shot`          | Web ページを画像（PNG）または PDF（A4・文字の選択可）に保存。遅延読み込みの画像も含めてページ全体を撮る<br/>例：`run web-shot example.com` / `run web-shot example.com --pdf` / `run web-shot example.com -o out.pdf` / `run web-shot URL1 URL2 -o ~/shots/`<br/>オプション：`-o/--out` 出力ファイル（`.png` / `.pdf`）かフォルダ（省略時はカレントに `ドメイン_日時.png`） `-w/--width` 画面幅（既定 1280） `--mobile` スマホ表示 `--viewport-only` 最初に見える範囲だけ `--wait 秒` 追加の待ち時間 `--setup` 導入のみ<br/>初回実行時に `~/.local/share/web-shot/venv` へ Playwright、`~/.cache/ms-playwright` へ Chromium を自動導入（計約 470MB）。ログインが必要なページは対象外。1件でも失敗すると終了コード 1 |
+|                  | `web-diff`          | 2つの Web ページ（または画像）の見た目を比べ、変わった部分を赤く示した画像を保存。撮影は `web-shot` を使う。差がなければ画像は作らない<br/>例：`run web-diff https://example.com http://localhost:3000` / `run web-diff before.png after.png` / `run web-diff before.png https://example.com --threshold 0.5`<br/>オプション：`-o/--out` 出力ファイル（`.png`。省略時はカレントに `web-diff_日時.png`） `--ignore X,Y,幅,高さ` 比較から除く範囲（複数回指定可） `--threshold 割合` 差なしとみなす上限（%、既定 0） `-w/--width` `--mobile` `--viewport-only` `--wait 秒`（`web-shot` と同じ）<br/>終了コード：差なし 0 / 差あり 1 / エラー 2。要 `Pillow`（`python3 -m pip install pillow`）<br/>注意：途中に要素が増えて下がずれると、それ以降もすべて差になる。日時・広告・アニメーションは `--ignore` か `--threshold` で除く。`--ignore` は画像上のピクセルで指定する（`--mobile` の画像は 3 倍の解像度） |
+| **動画**           | `yt-text`           | YouTube の字幕（手動を優先し、無ければ自動生成）とライブチャットを取得して表示。動画の要約・文字起こし・チャット分析に使う<br/>例：`run yt-text <URL>` / `run yt-text <URL> --summary`（`ai-cli` で要約。字幕とチャットを設定先の AI へ送信する） / `run yt-text <URL> --json --no-chat`<br/>オプション：`--langs ja,en` 字幕言語の優先順 `--no-subs` `--no-chat` `--chat-limit N` 表示件数の上限 `--chat-seconds N` 配信中のチャットを捕捉する秒数（既定 60） `--json` `--out DIR` 作業フォルダ（既定 `~/.cache/yt-text/<ID>`） `--cookies FILE` / `--cookies-from-browser SPEC`<br/>制約：チャットはライブ配信（アーカイブ含む）だけにある。配信終了直後の処理中は取得できない。自動字幕は誤変換を含む。字幕が無い動画は `run yt-dl <URL> --audio` → `run transcribe` で文字起こしする<br/>失敗時：`Sign in to confirm you're not a bot` は Cookie を渡す。`HTTP Error 429` は時間を置く。抽出の失敗は `mise upgrade pipx:yt-dlp` |
+|                  | `yt-dl`             | YouTube などの動画・配信アーカイブを `yt-dlp` で保存（yt-dlp が対応するほかのサイトも可）。既定は 1080p 以下の MP4（H.264 + AAC を優先）で、カレントに `投稿日_題名_ID.mp4` を作る<br/>例：`run yt-dl <URL>` / `run yt-dl <URL> -r 720 -o ~/Downloads` / `run yt-dl <URL> --audio`（MP3）<br/>オプション：`-r/--resolution` 解像度 `--audio` 音声のみ `-o/--out` 保存先フォルダ `--live-from-start` 配信中のライブを最初から保存 `-F` 選べる形式を一覧表示 `--dry-run` コマンドの表示だけ `--cookies FILE`（WSL から Windows のブラウザの Cookie は読めないことが多いので、書き出したファイルを使う。認証情報なので Git 管理下に置かない） `--cookies-from-browser SPEC`<br/>再生リスト付きの URL でも、その動画だけを保存する。DRM で保護された動画は保存できない。要 `yt-dlp`・`ffmpeg` |
+|                  | `yt-frames`         | 動画から静止画を抜き出し、`[時刻] 画像パス` を表示する。AI に画面の内容を確認させるときに使う（字幕は `yt-text`）。URL は `yt-dlp` で 720p 以下を保存してから処理し、手元の動画ファイルも渡せる<br/>例：`run yt-frames <URL>` / `run yt-frames out.mp4 -w 1024 --start 1:00 --end 2:00`<br/>オプション：`-n/--max-frames` 上限枚数（既定 30） `-w/--width` 画像の幅（既定 512） `--start` `--end` 範囲 `-o/--out` 出力先（既定 `~/.cache/yt-frames/<対象ごと>`。保存した動画もここに残る） `--cookies FILE` / `--cookies-from-browser SPEC`<br/>制約：場面の切り替わりと一定間隔で抜き出すため、短い表示や細かい文字の変化は拾えないことがある。要 `ffmpeg`（URL は `yt-dlp` も） |
 | **GitHub**         | `pr-gen`            | 差分から PR 説明文を生成して PR 作成                                  |
 |                  | `github`            | PR を選択して開く／チェックアウト／マージ／AI レビュー                          |
 |                  | `repos`             | `~/projects` 配下の全リポジトリを並列 fetch し、ブランチ・未コミット件数・ahead/behind を 1 行ずつ一覧表示（`status` の複数リポジトリ版）<br/>例：`run repos` / `run repos --no-fetch` / `run repos ~/work`<br/>ルート：既定 `~/projects`。環境変数 `REPOS_ROOT` か引数で変更。`--no-fetch` で fetch を省略。上流未設定のブランチは `-` 表示 |
@@ -223,22 +225,7 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 
 ---
 
-### 7. VSCode拡張機能 (自作)
-
-`editors/VSCode/vscode-extensions/` に同梱しているLaravel向け自作拡張機能。
-
-| 拡張機能                          | 内容 / 使い方                                                                 |
-|--------------------------------|---------------------------------------------------------------------------|
-| **laravel-phpunit-runner**     | PHPUnitをDockerコンテナ内で実行。`Ctrl+Shift+T`でカーソル位置のファイルのテスト実行、`Ctrl+Shift+Alt+T`でカーソル位置のメソッドのみ実行、`Ctrl+Shift+Alt+G`でテストファイルとの相互ジャンプ |
-| **laravel-blade-goto-controller** | Bladeテンプレート上で`Ctrl+Alt+G`を押すと、そのビューを描画しているController Actionへジャンプ         |
-| **laravel-phpstan-diagnostics** | PHPファイル保存時にDockerコンテナ内で`php -l`と`phpstan`を自動実行し、診断結果をエディタへ表示               |
-| **laravel-goto-config**        | PHP/Blade内の`config()`呼び出しにカーソルを合わせ「定義へ移動」（`F12` / `Ctrl+クリック`）で対応する設定ファイルへジャンプ |
-| **laravel-goto-route**         | PHP/Blade内の`route()`呼び出しにカーソルを合わせ「定義へ移動」（`F12` / `Ctrl+クリック`）で対応するルート定義へジャンプ |
-| **laravel-blade-goto-vite**    | Blade内の`@vite()`ディレクティブにカーソルを合わせ「定義へ移動」（`F12` / `Ctrl+クリック`）で対象アセットファイルへジャンプ |
-
----
-
-### 8. Claude Code スキル (dotfiles 管理)
+### 7. Claude Code スキル (dotfiles 管理)
 
 `.claude/skills/`（`~/.claude/skills` のリンク先）にあるスキル。全プロジェクトで使える。依頼文に近い言い方をすると自動で選ばれる。名前を指定するときは `/スキル名`。
 一覧の確認: `ls ~/.claude/skills`。スキルを追加・削除・改名したら、この表も更新する。プロジェクト固有のスキルは各リポジトリの `.claude/skills/` にあり、ここには含めない。
@@ -259,21 +246,20 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 |                   | `gslides-maker`            | Google スライドで編集できる演出付きのプレゼン資料を、キャッチフレーズと構成の検討から作る            |
 |                   | `frontend-design`          | UI を新規に作る・作り直すときの、見た目の方向性・タイポグラフィの指針                             |
 |                   | `script-writer`            | 台本（解説・ドラマ・司会・応対）と短編小説を、裏取りと担当別レビューつきで作る            |
+|                   | `mindmap-maker`            | テーマの説明をマインドマップと台本にする（ローカルツール mindmap-studio、未導入なら導入）      |
 | **セッション運用**       | `handover`                 | セッション終了時に `HANDOVER.md` へ引き継ぎ内容を記録（`/handover`）                  |
 |                   | `takeover`                 | 新しいセッションの開始時に `HANDOVER.md` を読み、要約して既読にする                        |
 |                   | `tts`                      | 音声読み上げの ON / OFF・状態確認・指定テキストの読み上げ・VOICEVOX の構築        |
 |                   | `find-skills`              | 目的に合うスキルを探し、`npx skills add` で導入する                               |
 |                   | `serena`                   | 複数ファイルのシンボル改名など、Serena MCP が必要なときだけ使う                           |
 | **調査・取得**         | `notebooklm-mcp-ops`       | NotebookLM を MCP 経由で操作（ノートブック作成、ソース追加、Deep Research）            |
-|                   | `youtube-fetch`            | YouTube の字幕・ライブチャット（リプレイ）を取得して要約・分析                             |
-|                   | `video-archive-downloader` | yt-dlp で動画・配信アーカイブをダウンロード（コマンド作成も）                             |
 |                   | `tradingview-capture`      | agent-browser のブラウザで TradingView を操作し、チャートの PNG / MP4 を撮る         |
 |                   | `colab-video-gen`          | Google Colab の GPU（Wan2.2）で短い動画素材（音声なし）を生成                       |
 |                   | `agent-browser`            | agent-browser CLI でブラウザを操作する（ログイン済みプロファイルを使用）                    |
 |                   | `reverse-engineer-anything`| バイナリ・Electron・Web・APK などを REA で解析する                              |
 | **動画制作**          | `remotion-video-studio`    | 台本から縦型ショートを作る（Remotion + VOICEVOX + Docker）                      |
 |                   | `motion-graphics-kit`      | Remotion の動画に、矢印・強調枠・テロップなどの動きの部品を足す                          |
-| **点検・保守**         | `check-privacy-and-secrets`| リポジトリ内の秘密情報・個人情報・プロジェクト固有データを段階的にスキャンし、リスクを判定                    |
+| **点検・保守**         | `privacy-review`           | 個人情報・プロジェクト固有データ・秘匿ファイルの混入を確認（秘密情報の検査は gitleaks）                    |
 |                   | `os-update-check`          | OS パッケージ・開発ツール（winget / brew / mise / npm / pip）の更新有無を確認            |
 |                   | `worker-ops`               | DeepSeek・GLM（z.ai）など安価モデルに作業（下書き・実装の叩き台・大量ファイルの機械的編集）を委任。機密情報を含む作業には使わない        |
 | **発信・マーケ**        | `x-post-writer`            | ブログ記事や文章を、X 用の単一ツイート（500文字以内）に整形                                |

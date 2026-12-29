@@ -9,17 +9,17 @@ JSON の設定ファイルと Docker だけで、縦型ショート動画（1080
 
 ## テンプレートの取得
 
-テンプレートの正（配布元）は GitHub の https://github.com/isystk/remotion-video-studio です。このスキルはコードの写しを持たないので、作業するプロジェクトで次を実行して取得します。
+テンプレートは npm の `@isystk/remotion-video-studio`（開発元は https://github.com/isystk/remotion-video-studio ）です。このスキルはコードの写しを持たないので、作業するプロジェクトで次を実行して展開します（Node.js 22 以上が必要）。版は固定し、`@latest` は使いません。
 
 ```bash
-git clone --depth 1 https://github.com/isystk/remotion-video-studio.git
+npx -y @isystk/remotion-video-studio@1.1.0 init remotion-video-studio
 ```
 
-コードを修正するときは、取得したリポジトリ側で行います（このスキルの文書は手順とノウハウ、リポジトリは実装）。
+展開先は空か未作成のフォルダにします。すでに展開や clone をしたフォルダがあれば、それをそのまま使います。展開先は git リポジトリではありません。コードを修正するときは展開先で行い、配布物に反映する修正は開発元のリポジトリで行います（このスキルの文書は手順とノウハウ、パッケージは実装）。
 
 ## Remotion 公式スキル
 
-Remotion 公式の Agent Skills（`remotion-best-practices` ほか）はリポジトリに同梱していません（上流にライセンスの明示が無く、公開リポジトリでの再配布を避けるため）。cloned プロジェクトのルートで次を 1 回実行して入れます。
+Remotion 公式の Agent Skills（`remotion-best-practices` ほか）はリポジトリに同梱していません（上流にライセンスの明示が無く、公開リポジトリでの再配布を避けるため）。展開したフォルダで次を 1 回実行して入れます。
 
 ```bash
 npx skills add remotion-dev/skills

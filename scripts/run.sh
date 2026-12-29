@@ -141,14 +141,31 @@ case "${1:-help}" in
         "${SCRIPT_DIR}/image_opt.py" "${@:2}"
         ;;
 
-    ## Webページを画像に変換
+    ## WebページをPNG・PDFに保存（--pdf／-o 出力先／--mobile／-w 幅）
     web-shot)
         "${SCRIPT_DIR}/web_shot.py" "${@:2}"
         ;;
 
-    ## 画像をPDFに変換
-    image-to-pdf)
-        "${SCRIPT_DIR}/image_to_pdf.py" "${@:2}"
+    ## 2つのWebページ・画像を比べ、変わった部分を赤く表示（--ignore 除外範囲／--threshold 許容%）
+    web-diff)
+        "${SCRIPT_DIR}/web_diff.py" "${@:2}"
+        ;;
+
+    #[動画]
+
+    ## YouTubeの字幕・ライブチャットを取得（--summary でAI要約／--json）
+    yt-text)
+        "${SCRIPT_DIR}/yt_text.py" "${@:2}"
+        ;;
+
+    ## YouTubeなどの動画・配信アーカイブを保存（-r 解像度／--audio 音声のみ／-o 保存先）
+    yt-dl)
+        "${SCRIPT_DIR}/yt_dl.py" "${@:2}"
+        ;;
+
+    ## 動画から静止画を抜き出し時刻とパスを表示（URL・ファイル／-n 上限／-w 幅／--start・--end）
+    yt-frames)
+        "${SCRIPT_DIR}/yt_frames.py" "${@:2}"
         ;;
 
     #[GitHub]
@@ -420,7 +437,7 @@ case "${1:-help}" in
         check opt gitleaks   "コミット時の機密検査 / secrets-scan"
         check opt shellcheck "シェルスクリプト静的解析"
         check opt ffmpeg    "Claude Code スキル (動画・画面キャプチャ) / audio-rec (wav・mp3変換)"
-        check opt uv        "transcribe (初回セットアップ)"
+        check opt uv        "transcribe / web-shot (初回セットアップ)"
         check opt ai-cli     "pr-gen / blog-thumb"
         check opt claude     "Claude Code"
         check opt play       "tts (音声再生・SoX)"

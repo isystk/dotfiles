@@ -18,5 +18,5 @@ mise -C ~/dotfiles tasks ls                                # 手動タスク一�
 
 - 配置対象を増やすときは `mise.toml` の `[dotfiles]` に追記します。リンク対象外のものもあります（`editors/` は各 `rsync.sh push/pull` で手動反映、MCP は `mise run setup:mcp`）。
 - `.claude/rule-templates/` は `~/.claude/rules` として公開しません。使うときは各プロジェクトの `.claude/rules/` へコピーします（`rule-template-sync` スキル）。
-- 設定やスクリプトを変更したら、`check-privacy-and-secrets` スキルで秘匿情報・個人情報の混入を確認します。
+- 設定やスクリプトを変更したら、`privacy-review` スキルで秘匿情報・個人情報の混入を確認します。
 - `.setenv.local` などの個人設定は Git 管理外です。雛形は `*.example` で、`mise run bootstrap` が無い場合だけコピーします。

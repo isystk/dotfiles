@@ -10,17 +10,22 @@ INPUT=$(cat) || {
     exit 2
 }
 
-python3 -c '
+# -I: 作業ディレクトリにある shlex.py などの同名ファイルを、標準ライブラリの代わりに読み込まない
+python3 -I -c '
 import datetime
+import fnmatch
 import glob
+import itertools
 import json
 import os
 import posixpath
 import re
 import shlex
 import sys
+import time
 
-STATE = {"all_allow": True, "asks": [], "cwd_unknown": False, "auto": False}
+# removed: このコマンドの中で削除・移動があったか（cd 先が残っているとは限らなくなる）
+STATE = {"all_allow": True, "asks": [], "cwd_unknown": False, "auto": False, "removed": False, "script": None}
 # auto mode のときは確認せず、auto mode の判定に任せる理由
 AUTO_DELEGATED_REASONS = {"リダイレクトによるファイル書き込み"}
 MAX_DEPTH = 4
@@ -61,12 +66,23 @@ except Exception:
 if not command.strip():
     sys.exit(0)
 
-# 確認なしで扱える書き込み先の基準（起動時の cwd。cd では動かさない）。ルートやホームでは無効にする
-_home = os.path.realpath(os.path.expanduser("~"))
-_root = os.path.realpath(cwd)
-WORKSPACE_ROOT = None if _root in ("/", _home) else _root
 # ワークスペース内でも書き込みを確認に回すディレクトリ
 WORKSPACE_PROTECTED = (".git", ".claude")
+# Claude Code が作る worktree の中は、.claude の下にあっても通常の作業場所として扱う
+WORKTREE_RE = re.compile(r"/\.claude/worktrees/[^/]+(?=/|$)", re.IGNORECASE)
+
+def has_protected_part(path):
+    # 大文字小文字を区別しないファイルシステム（macOS など）で .GIT のような綴りが保護を抜けないよう、小文字にそろえて比べる
+    return any(part.lower() in WORKSPACE_PROTECTED for part in path.split("/"))
+
+# 再帰的に読んでよい範囲の基準（入力の cwd。コマンド内の cd では動かさない）。ホームとその親では無効にする
+_home = os.path.realpath(os.path.expanduser("~"))
+_root = os.path.realpath(cwd)
+READ_ROOT = None if (_home + "/").startswith(_root.rstrip("/") + "/") else _root
+# 確認なしで扱える書き込み先の基準。前のコマンドの cd で .git や .claude の中に移っているときも無効にする
+WORKSPACE_ROOT = READ_ROOT
+if READ_ROOT is not None and has_protected_part(WORKTREE_RE.sub("", READ_ROOT)):
+    WORKSPACE_ROOT = None
 
 SEPARATORS = {";", "&&", "||", "|", "|&", "&", "(", ")"}
 REDIRECTS = {">", ">>", ">|", "&>", "&>>", "<", "<<", "<<<", "<>", "<&", ">&"}
@@ -102,7 +118,11 @@ SECRET_PATHS = [
     r"(^|/)[^/]*_ecdsa[^/]*$",
     r"(^|/)[^/]*credentials[^/]*$",
     r"(^|/)[^/]*\.key$",
-    r"^/proc/[^/]+/environ$",
+    r"(^|/)secrets/.",
+    r"(^|/)\.(netrc|npmrc|pgpass)$",
+    r"(^|/)\.kube/config$",
+    r"(^|/)\.docker/config\.json$",
+    r"^/proc/([^/]+/)+environ$",
 ]
 SECRET_RE = re.compile(
     "|".join(f"(?:{p})" for p in SECRET_PATHS),
@@ -245,6 +265,12 @@ HEREDOC_RE = re.compile(
     + r"(?=[\s;&|<>()]|$)"
 )
 
+# preprocess は heredoc の区切り語をこの目印と番号に置き換え、本体を HEREDOCS に残す。
+# コマンドに書かれた語と衝突しないよう、目印には乱数を含める
+HEREDOC_MARK = "__GUARD_HEREDOC_" + os.urandom(8).hex() + "_"
+# 書かれたとおりに渡る本体。展開を含みうるものと、本体を読めなかったものは None
+HEREDOCS = []
+
 def resolve_path(p, base):
     p = os.path.expanduser(p)
     if not p.startswith("/"):
@@ -286,23 +312,228 @@ def check_secret_paths(args, base):
     for arg in args:
         for word in expand_braces(arg):
             value = word.split("=", 1)[-1].rstrip("/")
-            # 展開が空になる場合に備えて、取り除いた形も検査する
-            for candidate in (value, EXPANDED_RE.sub("", value)):
+            # 展開が空になる場合に備えて取り除いた形と、$(pwd) の場合に備えて基準のディレクトリを当てはめた形も検査する
+            for candidate in {value, EXPANDED_RE.sub("", value), value.replace(GSV, base)}:
                 check_secret_value(candidate, base)
 
+def is_secret_file(path):
+    """リンクや . .. をたどった先が秘密情報か。ディレクトリは / を付け、ファイル名の形（*credentials* など）とは照合しない"""
+    real = os.path.realpath(path)
+    return bool(SECRET_RE.search(real + "/" if os.path.isdir(real) else real))
+
+# シェルの [^x] と [[:alpha:]] を、Python の glob が解釈できる形に直す
+BRACKET_RE = re.compile(r"\[[!^]?\]?(?:\[[:.=][^\]]*\]|[^\]])*\]")
+POSIX_CLASSES = {
+    "alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9",
+    "lower": "a-z", "upper": "A-Z", "xdigit": "0-9a-fA-F",
+}
+POSIX_CLASS_RE = re.compile(r"\[:(" + "|".join(POSIX_CLASSES) + r"):\]")
+# zsh の **/ は何階層でも一致する
+RECURSIVE_GLOB_RE = re.compile(r"/\*\*\*?(?=/)")
+# 深い階層にあるかを調べずに、名前の指定だけで秘密ファイルに一致しうるかを見るための例
+SECRET_NAME_SAMPLES = (
+    ".env", ".env.local", "prod.env", ".setenv.local", ".netrc", ".npmrc", ".pgpass", "credentials",
+    "id_rsa", "id_ed25519", "id_ecdsa", "x.pem", "x.key", "x.p12", "x.pfx",
+)
+
+def portable_glob(pattern):
+    def fix(m):
+        body = m.group(0)
+        if body.startswith("[^"):
+            body = "[!" + body[2:]
+        body = POSIX_CLASS_RE.sub(lambda c: POSIX_CLASSES[c.group(1)], body)
+        # 対応する範囲がない文字クラスは、広めに任意の 1 文字とみなす
+        return "?" if re.search(r"\[[:.=]", body) else body
+    return BRACKET_RE.sub(fix, pattern)
+
 def check_secret_value(value, base):
-    if SECRET_RE.search(value):
+    if not value:
+        return
+    path = os.path.join(base, os.path.expanduser(value))
+    if SECRET_RE.search(value) or is_secret_file(path):
         block("秘密情報ファイルへのアクセスは禁止されています")
     # glob は実行時に展開されるため、.env* のような指定が名前の検査をすり抜ける。実在するファイルに展開して検査する
-    if value and any(c in value for c in GLOB_CHARS) and GSV not in value:
-        pattern = os.path.expanduser(value)
-        if not pattern.startswith("/"):
-            pattern = os.path.join(base, pattern)
-        for n, hit in enumerate(glob.iglob(pattern)):
+    if any(c in value for c in GLOB_CHARS) and GSV not in value:
+        pattern = portable_glob(path)
+        shallow = RECURSIVE_GLOB_RE.sub("", pattern)
+        for n, hit in enumerate(itertools.chain.from_iterable(glob.iglob(p) for p in {pattern, shallow})):
             if n >= MAX_GLOB_MATCHES:
+                # 調べきれない分に秘密ファイルが残っている可能性がある
+                mark_unknown()
                 break
-            if SECRET_RE.search(hit):
+            if SECRET_RE.search(hit) or is_secret_file(hit):
                 block("秘密情報ファイルへのアクセスは禁止されています")
+        if shallow != pattern and any(
+            fnmatch.fnmatchcase(name, posixpath.basename(pattern)) for name in SECRET_NAME_SAMPLES
+        ):
+            mark_unknown()
+
+# 再帰的な読み取りの起点を調べる上限。1 回の判定の合計で数える
+SCAN_MAX_ENTRIES = 50000
+SCAN_SECONDS = 1.0
+SCAN = {"entries": 0, "until": None}
+
+def reaches_secret(roots, base, follow, readable, skip_dir):
+    """roots 以下を再帰的に読むと秘密ファイルに触れうるか。ワークスペース外や、調べきれない場合も True"""
+    todo = []
+    for root in roots:
+        if GSV in root or any(c in root for c in ("$", BT, "{")):
+            return True
+        if STATE["cwd_unknown"] and not root.startswith("/"):
+            return True
+        path = os.path.join(base, os.path.expanduser(root))
+        found = [path]
+        if any(c in root for c in GLOB_CHARS):
+            found = list(itertools.islice(glob.iglob(portable_glob(path)), MAX_GLOB_MATCHES))
+            if len(found) == MAX_GLOB_MATCHES:
+                return True
+        for p in found:
+            real = os.path.realpath(p)
+            if os.path.isfile(real):
+                # 起点に直接書いたファイルは check_secret_paths が検査している
+                continue
+            in_workspace = READ_ROOT is not None and (real + "/").startswith(READ_ROOT + "/")
+            if not in_workspace and not SCRATCH_RE.match(real + "/."):
+                return True
+            todo.append(real)
+    if SCAN["until"] is None:
+        SCAN["until"] = time.monotonic() + SCAN_SECONDS
+    while todo:
+        try:
+            entries = list(os.scandir(todo.pop()))
+        except OSError:
+            continue
+        SCAN["entries"] += len(entries)
+        if SCAN["entries"] > SCAN_MAX_ENTRIES or time.monotonic() > SCAN["until"]:
+            return True
+        for e in entries:
+            path = os.path.realpath(e.path) if e.is_symlink() else e.path
+            if os.path.isdir(path) if e.is_symlink() else e.is_dir():
+                if e.is_symlink():
+                    if follow:
+                        return True
+                elif not skip_dir(e.name):
+                    todo.append(path)
+            elif SECRET_RE.search(path) and readable(e.name):
+                return True
+    return False
+
+GREP_VALUE_LONG = {
+    "--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context",
+    "--directories", "--devices", "--include", "--exclude", "--exclude-dir", "--exclude-from",
+    "--label", "--binary-files", "--group-separator",
+}
+
+def grep_reaches_secret(options, base):
+    recursive = follow = has_pattern = False
+    rules, skip_dirs, words = [], [], []
+    i = 0
+    while i < len(options):
+        a = options[i]
+        i += 1
+        if a == "--":
+            words.extend(options[i:])
+            break
+        if not a.startswith("-") or a == "-":
+            words.append(a)
+            continue
+        if a.startswith("--"):
+            name, eq, value = a.partition("=")
+            if name in GREP_VALUE_LONG and not eq:
+                value = options[i] if i < len(options) else ""
+                i += 1
+            if abbreviates(a, "--recursive") or abbreviates(a, "--directories"):
+                recursive = True
+            elif abbreviates(a, "--dereference-recursive"):
+                recursive = follow = True
+            elif abbreviates(a, "--regexp") or abbreviates(a, "--file"):
+                has_pattern = True
+            elif name in ("--include", "--exclude", "--exclude-dir"):
+                # 角括弧とエスケープは grep と解釈が違うため、除外には使わず、対象には広めに数える
+                literal = not any(c in value for c in "[\\")
+                if name == "--include":
+                    rules.append((True, value if literal else "*"))
+                elif literal:
+                    if name == "--exclude":
+                        rules.append((False, value))
+                    else:
+                        skip_dirs.append(value)
+            continue
+        for j, c in enumerate(a[1:], 1):
+            if c in "rR":
+                recursive = True
+                follow = follow or c == "R"
+            elif c in "efmABCdD":
+                has_pattern = has_pattern or c in "ef"
+                recursive = recursive or c == "d"
+                if j == len(a) - 1:
+                    i += 1
+                break
+    if not recursive:
+        return False
+
+    def readable(name):
+        # 最後に一致した指定が優先される。どれにも一致しなければ、最初の指定が --include のときだけ対象外になる
+        verdict = not (rules and rules[0][0])
+        for included, pattern in rules:
+            if fnmatch.fnmatchcase(name, pattern):
+                verdict = included
+        return verdict
+
+    roots = words if has_pattern else words[1:]
+    return reaches_secret(
+        roots or ["."], base, follow, readable,
+        lambda name: any(fnmatch.fnmatchcase(name, d) for d in skip_dirs),
+    )
+
+FIND_EXEC = ("-exec", "-execdir", "-ok", "-okdir")
+# find -exec の渡し先のうち、ファイルの中身を出力しないもの
+NAME_ONLY_COMMANDS = {"ls", "echo", "printf", "basename", "dirname", "realpath", "stat", "du", "wc", "test", "["}
+
+def find_reaches_secret(options, base):
+    targets = [
+        options[k + 1].rsplit("/", 1)[-1]
+        for k, o in enumerate(options) if o in FIND_EXEC and k + 1 < len(options)
+    ]
+    if all(t in NAME_ONLY_COMMANDS for t in targets):
+        return False
+    i = 0
+    follow = "-follow" in options
+    while i < len(options) and re.fullmatch(r"-[HLPD]|-O\d*", options[i]):
+        follow = follow or options[i] == "-L"
+        i += 2 if options[i] == "-D" else 1
+    if i < len(options) and re.fullmatch(r"-[A-Za-z]", options[i]):
+        # BSD の find だけにあるオプション。起点を読み違えないように、調べられない形として扱う
+        return True
+    roots = list(itertools.takewhile(lambda o: not o.startswith(("-", "!")) and unmask(o) != "(", options[i:]))
+    # 名前の条件で絞れるのは、最初の -exec より前にあり、否定や「または」を含まないときだけ
+    tests = list(itertools.takewhile(lambda o: o not in FIND_EXEC, options))
+    names = [tests[k + 1].lower() for k, o in enumerate(tests) if o in ("-name", "-iname") and k + 1 < len(tests)]
+    if any(o in ("-o", "-or", "!", "-not", ",") for o in options) or any(c in n for n in names for c in "[\\"):
+        names = []
+    return reaches_secret(
+        roots or ["."], base, follow,
+        lambda name: all(fnmatch.fnmatchcase(name.lower(), n) for n in names),
+        lambda name: False,
+    )
+
+def git_reads_directory(sub, args, base):
+    """Git の管理外のファイルまでディレクトリごと読む形か（--no-index と、リポジトリの外を指す git diff）"""
+    no_index = any(abbreviates(a, "--no-index") for a in args)
+    if sub == "grep":
+        return no_index or any(abbreviates(a, "--untracked") for a in args)
+    if sub != "diff":
+        return False
+    top = base
+    while top != "/" and not os.path.exists(os.path.join(top, ".git")):
+        top = os.path.dirname(top)
+    for a in args:
+        path = os.path.realpath(os.path.join(base, os.path.expanduser(a)))
+        if not a.startswith("-") and os.path.isdir(path) and (
+            no_index or top == "/" or not (path + "/").startswith(top + "/")
+        ):
+            return True
+    return False
 
 def can_assemble_path(word):
     """展開の出力が前後の文字とつながり、検査した文字列と別のパスになりうるか"""
@@ -330,13 +561,27 @@ def split_punct(tok):
                 break
     return out
 
+# shlex は引用符を外すため、";" や \; が本物の演算子と見分けられなくなる。
+# 引用符の中の演算子を私用領域の文字に置き換えておき、演算子だけの語はそのまま残して普通の引数として扱う
+OPERATOR_CHARS = ";&|()<>"
+LITERAL_OPS = {ord(c): 0xE000 + ord(c) for c in OPERATOR_CHARS}
+PLAIN_OPS = {v: k for k, v in LITERAL_OPS.items()}
+
+def unmask(word):
+    return word.translate(PLAIN_OPS)
+
 def tokenize(text):
-    lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
+    text = QUOTED_RE.sub(lambda m: m.group(0).translate(LITERAL_OPS), text)
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=OPERATOR_CHARS)
     lexer.whitespace_split = True
     lexer.commenters = "#"
     tokens = []
     for tok in lexer:
-        tokens.extend(split_punct(tok))
+        word = unmask(tok)
+        if word != tok and all(c in OPERATOR_CHARS for c in word):
+            tokens.append(tok)
+        else:
+            tokens.extend(split_punct(word))
     return tokens
 
 def tokenize_quiet(text):
@@ -504,15 +749,16 @@ def preprocess(text):
             if not m or paren > 0 or in_bt:
                 return None
             delim = m.group(2) or m.group(3) or m.group(4) or m.group(5)
-            pending.append((delim, bool(m.group(1)), m.group(2) is None))
-            buf.append(m.group(0))
+            pending.append((delim, bool(m.group(1)), m.group(2) is None, len(HEREDOCS)))
+            buf.append("<<" + HEREDOC_MARK + str(len(HEREDOCS)))
+            HEREDOCS.append(None)
             last = "x"
             i = m.end()
             continue
         if ch == "\n":
             i += 1
             if pending:
-                for delim, strip_tabs, quoted in pending:
+                for delim, strip_tabs, quoted, number in pending:
                     body = []
                     while True:
                         if i >= n:
@@ -522,9 +768,11 @@ def preprocess(text):
                         i = n if j == -1 else j + 1
                         if (line.lstrip("\t") if strip_tabs else line) == delim:
                             break
-                        body.append(line)
+                        body.append(line.lstrip("\t") if strip_tabs else line)
                     if not quoted:
                         bodies.append("\n".join(body))
+                    if quoted or not any(c in line for line in body for c in ("$", BT, "\\")):
+                        HEREDOCS[number] = "\n".join(body)
                 pending = []
                 buf.append(" ; ")
                 last = ";"
@@ -666,9 +914,7 @@ def is_workspace_path(target, base):
         return True
     if WORKSPACE_ROOT is None or not real.startswith(WORKSPACE_ROOT + "/"):
         return False
-    # 大文字小文字を区別しないファイルシステム（macOS など）で .GIT のような綴りが保護を抜けないよう、小文字にそろえて比べる
-    banned = {x.lower() for x in WORKSPACE_PROTECTED}
-    return not any(part.lower() in banned for part in real[len(WORKSPACE_ROOT) + 1:].split("/"))
+    return not has_protected_part(real[len(WORKSPACE_ROOT) + 1:])
 
 def is_safe_change_target(target, base):
     """rm / mv の対象が、展開を含まない具体的なパスで、/tmp 配下かワークスペース内か"""
@@ -900,13 +1146,66 @@ def find_shell_command(options):
             return None
     return None
 
-def runs_script_file(options):
-    """単純なフラグ（-e -u -x -v -n）の後に、.sh のスクリプトファイルが指定されているか"""
+def is_script_file(arg, cwd):
+    """シェルに読ませる引数が、標準入力ではないファイルを指すと言えるか"""
+    if not arg or arg.startswith(("-", "+")):
+        return False
+    if arg.endswith(".sh"):
+        return True
+    if GSV in arg or any(c in arg for c in ("$", BT, "{") + GLOB_CHARS):
+        return False
+    # /dev/stdin や /proc/self/fd/0 は標準入力を読む。リンクをたどる前と後の両方で確かめる
+    path = "/" + posixpath.normpath(os.path.join(cwd, os.path.expanduser(arg))).lstrip("/")
+    real = os.path.realpath(path)
+    return not any(p.startswith(("/dev/", "/proc/")) for p in (path, real)) and real != os.path.realpath("/dev/stdin")
+
+def runs_script_file(options, cwd):
+    """単純なフラグ（-e -u -x -v -n）の後に、スクリプトファイルが指定されているか"""
     for a in options:
         if re.fullmatch(r"-[euxvn]+", a):
             continue
-        return a.endswith(".sh") and not a.startswith(("-", "+"))
+        return is_script_file(a, cwd)
     return False
+
+# 本体を検査できる構文のシェル
+POSIX_SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+
+def shell_heredoc_body(executable, options, stdin_from):
+    """シェルが読む標準入力が 1 つの heredoc だけだと言えるとき、その本体を返す"""
+    if executable not in POSIX_SHELLS or len(stdin_from) != 1:
+        return None
+    fd, op, target = stdin_from[0]
+    if fd not in ("", "0") or op != "<<" or not target.startswith(HEREDOC_MARK):
+        return None
+    flags = list(itertools.takewhile(lambda a: re.fullmatch(r"-[euxvns]+", a), options))
+    rest = options[len(flags):]
+    # -s がなければ、残りの引数はスクリプトファイルか、読み違えうるオプション
+    if rest and not (any("s" in f for f in flags) and (rest[0] == "--" or not rest[0].startswith(("-", "+")))):
+        return None
+    return HEREDOCS[int(target[len(HEREDOC_MARK):])]
+
+# then や timeout のように、フックが解釈しない語の後ろにあれば、別のコマンドとして動きうる語
+HIDDEN_COMMAND_RE = re.compile(
+    r"(?<![\w-])(?:git(?!\w)|(?:gh|curl|wget|sudo|rm|rmdir|mv|dd|scp|rsync|sftp|ftp|socat|nc|ncat|telnet|chmod|mkfs"
+    r"|env|printenv|eval|source|find|xargs|bash|sh|zsh|dash|ksh)(?![\w-]))"
+)
+
+def may_hide_command(words):
+    """フックが解釈しないコマンドの語の並びが、検査の対象になる別のコマンドを動かしうるか"""
+    if any(c in w for w in words[:2] for c in ("$", BT)) or any(GSV in w for w in words[:2]):
+        return True
+    # /usr/bin/gi? や {git,push} は、展開した後の名前で動く
+    if words[0] not in ("{", "[[") and any(c in words[0] for c in ("{",) + GLOB_CHARS):
+        return True
+    return any(HIDDEN_COMMAND_RE.search(w) for w in words)
+
+def check_script_body(body, depth, cwd, reason):
+    """シェルに渡す本体を検査する。見分けられない形は、許可も委譲もせず確認に回す"""
+    before = STATE["script"]
+    STATE["script"] = reason
+    check_text(body, depth, cwd)
+    STATE["script"] = before
+    mark_unknown()
 
 def skip_xargs_options(options):
     i = 0
@@ -923,14 +1222,33 @@ def skip_xargs_options(options):
         return options[i:]
     return []
 
+# サブコマンドの前に置けるオプションのうち、次の語を値として取るもの（-C と設定は別に扱う）
+GIT_GLOBAL_VALUE_OPTS = (
+    "--git-dir", "--work-tree", "--namespace", "--attr-source", "--shallow-file", "--super-prefix",
+)
+# 同じく、値を取らず、実行内容を変えないもの
+GIT_GLOBAL_FLAGS = {
+    "-v", "--version", "-h", "--help", "-p", "--paginate", "-P", "--no-pager", "--bare",
+    "--html-path", "--man-path", "--info-path", "--exec-path", "--no-replace-objects",
+    "--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--literal-pathspecs",
+    "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs",
+}
+
 def parse_git(words):
+    """(サブコマンド, その引数, -c の設定, -C の移動先, 知らないオプション) を返す"""
     i = 1
     configs = []
+    dirs = []
+    unknown = []
     while i < len(words):
         arg = words[i]
         if arg == "--":
-            return None, [], configs
-        if arg in ("-C", "--git-dir", "--work-tree", "--namespace"):
+            return None, [], configs, dirs, unknown
+        if arg == "-C":
+            dirs.extend(words[i + 1:i + 2])
+            i += 2
+            continue
+        if arg in GIT_GLOBAL_VALUE_OPTS:
             i += 2
             continue
         if arg in ("-c", "--config-env"):
@@ -942,21 +1260,17 @@ def parse_git(words):
             configs.append(arg[2:])
             i += 1
             continue
-        if arg.startswith("-C") and len(arg) > 2:
-            i += 1
-            continue
-        if any(arg.startswith(opt + "=") for opt in (
-            "--git-dir", "--work-tree", "--namespace", "--config-env"
-        )):
-            if arg.startswith("--config-env="):
-                configs.append(arg.split("=", 1)[1])
+        if arg.startswith("--config-env="):
+            configs.append(arg.split("=", 1)[1])
             i += 1
             continue
         if arg.startswith("-"):
+            if arg not in GIT_GLOBAL_FLAGS and not arg.startswith(tuple(o + "=" for o in GIT_GLOBAL_VALUE_OPTS)):
+                unknown.append(arg)
             i += 1
             continue
-        return arg, words[i + 1:], configs
-    return None, [], configs
+        return arg, words[i + 1:], configs, dirs, unknown
+    return None, [], configs, dirs, unknown
 
 GIT_ALLOW_SUBS = {
     "status", "diff", "log", "show", "blame", "describe", "rev-parse",
@@ -977,7 +1291,14 @@ def is_git_read_form(sub, args):
     return (sub, args[:1]) in (("worktree", ["list"]), ("stash", ["show"]))
 
 def check_git_inner(words):
-    sub, args, configs = parse_git(words)
+    sub, args, configs, _, unknown = parse_git(words)
+
+    if any(o.startswith("--exec-path=") for o in unknown):
+        # git が呼び出す gpg などの外部コマンドを、指定した場所のものに差し替えられる
+        ask("git による外部コマンド実行")
+    elif unknown and "push" in args:
+        # 知らないオプションの値を、サブコマンドと読み違えている可能性がある
+        block("Git push は禁止されています")
 
     for cfg in configs:
         key = cfg.split("=", 1)[0].strip().lower()
@@ -1128,9 +1449,44 @@ def check_git_inner(words):
     # 参照系の一覧にない（別名を含む）サブコマンドはローカル変更の可能性があるため確認する
     ask(f"Git {sub} の実行")
 
-def check_git(words):
+def check_git(words, cwd):
     # 履歴・差分・内容を読むだけのサブコマンドだけ許可する。それ以外の参照系（branch / tag / remote / stash list / config --get / fetch）は既定判定に委ねる
     if not check_git_inner(words):
+        mark_unknown()
+    sub, args, _, dirs, unknown = parse_git(words)
+    base = cwd
+    for d in dirs:
+        base = resolve_path(d, base)
+    if dirs:
+        # 引数の相対パスは -C の移動先が基準になる
+        check_secret_paths(args, base)
+    if unknown or any(c in d for d in dirs for c in GLOB_CHARS) or git_reads_directory(sub, args, base):
+        mark_unknown()
+
+# スキームを省略したとき、curl がホスト名の先頭を見て HTTP 以外を選ぶもの
+CURL_GUESSED_PREFIXES = ("ftp.", "dict.", "ldap.", "imap.", "smtp.", "pop3.")
+
+def check_curl_url(url):
+    low = url.strip().lower()
+    if low.startswith("file:"):
+        block("curl の file: URL は禁止されています")
+    m = re.match(r"([a-z][a-z0-9+.-]*):/", low)
+    if m:
+        if m.group(1) in ("telnet", "gopher", "gophers"):
+            # 任意のデータを送れるため、telnet / nc コマンドと同じ扱いにする
+            block("curl の telnet: / gopher: URL は禁止されています")
+        is_http = m.group(1) in ("http", "https")
+    else:
+        host = re.split(r"[/?#]", low, maxsplit=1)[0].rsplit("@", 1)[-1]
+        # curl は {} と [] を自分で展開するため、スキームやホストの位置にあると通信先が分からない（IPv6 の [::1] は除く）
+        globbed = any(c in re.sub(r"^\[[0-9a-f:.%]+\]", "", host) for c in "{[")
+        is_http = not globbed and not host.startswith(CURL_GUESSED_PREFIXES) and not low.startswith("@")
+    if not is_http:
+        ask("curl による外部通信（HTTP 以外）")
+
+def check_curl_write_out(value):
+    """%output{} はファイルに書き込み、@ は書式をファイルから読む"""
+    if value.startswith("@") or "%output{" in value:
         mark_unknown()
 
 def check_curl(options):
@@ -1143,8 +1499,7 @@ def check_curl(options):
         a = options[i]
         if a == "--":
             for u in options[i + 1:]:
-                if u.lower().startswith("file:"):
-                    block("curl の file: URL は禁止されています")
+                check_curl_url(u)
             i += 1
             continue
         if a.startswith("--"):
@@ -1171,8 +1526,10 @@ def check_curl(options):
                     block("curl の @file によるファイル読み込みは禁止されています")
                 if name == "cookie" and "=" not in val:
                     ask("curl のクッキーファイル読み込み")
-                if name == "url" and val.lower().startswith("file:"):
-                    block("curl の file: URL は禁止されています")
+                if name == "url":
+                    check_curl_url(val)
+                if name == "write-out":
+                    check_curl_write_out(val)
                 i += 1
                 continue
             if name in CURL_SAFE_LONG:
@@ -1211,6 +1568,8 @@ def check_curl(options):
                         block("curl の @file によるファイル読み込みは禁止されています")
                     if ch == "b" and "=" not in val:
                         ask("curl のクッキーファイル読み込み")
+                    if ch == "w":
+                        check_curl_write_out(val)
                     break
                 if ch in CURL_SAFE_SHORT:
                     j += 1
@@ -1221,8 +1580,7 @@ def check_curl(options):
                 mark_unknown()
             i += 1
             continue
-        if a.lower().startswith("file:"):
-            block("curl の file: URL は禁止されています")
+        check_curl_url(a)
         i += 1
 
 # gh のうち、リモートを変更しない（ローカルの設定・認証・検索など）グループ
@@ -1336,16 +1694,28 @@ def check_gh(options, cwd):
     if action != "set-default" and any(p in GH_REMOTE_VERBS for p in action.split("-")):
         block("gh によるリモートの変更は禁止されています（手動で実行してください）")
 
-def check_segment(words, depth, cwd):
+def check_segment(words, depth, cwd, piped=True):
+    """1 つのコマンドを検査する。piped は、標準入力がパイプから来るか（分からないときは True）"""
     original = words
-    check_secret_paths(original, cwd)
+    # grep の --exclude は読まないファイルの指定なので、秘密パスとして扱わない
+    check_secret_paths([
+        w for w in original
+        if original[0] != "grep" or not w.startswith(("--exclude=", "--exclude-dir="))
+    ], cwd)
+    if STATE["script"] and any(w in ("<(", ">(") for w in original):
+        ask(STATE["script"])
 
     clean = []
+    stdin_from = []
+    fd = ""
     i = 0
     while i < len(original):
         w = original[i]
         if w in REDIRECTS:
             target = original[i + 1] if i + 1 < len(original) else ""
+            if w.startswith("<"):
+                stdin_from.append((fd, w, target))
+            fd = ""
             if w in WRITE_REDIRECTS:
                 if DEVICE_RE.match(target):
                     block("デバイスファイルへの書き込みは禁止されています")
@@ -1362,6 +1732,7 @@ def check_segment(words, depth, cwd):
             i += 2
             continue
         if w.isdigit() and i + 1 < len(original) and original[i + 1] in REDIRECTS:
+            fd = w
             i += 1
             continue
         if w in ("<(", ">("):
@@ -1408,11 +1779,21 @@ def check_segment(words, depth, cwd):
     if executable in SHELLS:
         payload = find_shell_command(options)
         if payload is None:
-            # auto mode では .sh ファイルの実行を auto mode の判定に任せる。標準入力などから読む形は確認する
-            if STATE["auto"] and runs_script_file(options) and not any(w in ("<(", ">(") for w in original):
-                mark_unknown()
+            reason = f"{executable} によるスクリプト実行"
+            # auto mode ではスクリプトファイルの実行を auto mode の判定に任せる。
+            # 本体がコマンドに書かれた heredoc は中身を検査し、それ以外の標準入力などから読む形は確認する
+            body = None
+            if STATE["auto"] and not any(w in ("<(", ">(") for w in original):
+                if runs_script_file(options, cwd):
+                    mark_unknown()
+                    return None
+                if not piped:
+                    # zsh はパイプと heredoc の両方をつなげて読むため、パイプの後ろでは中身を確定できない
+                    body = shell_heredoc_body(executable, options, stdin_from)
+            if body is None:
+                ask(reason)
             else:
-                ask(f"{executable} によるスクリプト実行")
+                check_script_body(body, depth + 1, cwd, reason)
         else:
             check_text(payload, depth + 1, cwd)
         return None
@@ -1434,14 +1815,22 @@ def check_segment(words, depth, cwd):
         return None
 
     if executable == "eval":
-        payload = " ".join(options)
+        payload = " ".join(unmask(o) for o in options)
         if text_has_cd(payload):
             STATE["cwd_unknown"] = True
         check_text(payload, depth + 1, cwd)
         return None
 
     if executable in ("source", "."):
-        ask("スクリプトの読み込み（source / .）")
+        if (
+            STATE["auto"] and options and is_script_file(options[0], cwd)
+            and not any(w in ("<(", ">(") for w in original)
+        ):
+            mark_unknown()
+            # 読み込んだファイルの中の cd は、このシェルの現在地を変える
+            STATE["cwd_unknown"] = True
+        else:
+            ask("スクリプトの読み込み（source / .）")
         return None
 
     if executable == "xargs":
@@ -1466,13 +1855,15 @@ def check_segment(words, depth, cwd):
         return None
 
     if executable == "find":
+        if find_reaches_secret(options, cwd):
+            mark_unknown()
         j = 0
         while j < len(options):
             o = options[j]
-            if o in ("-exec", "-execdir", "-ok", "-okdir"):
+            if o in FIND_EXEC:
                 k = j + 1
                 cmd_words = []
-                while k < len(options) and options[k] not in (";", "+"):
+                while k < len(options) and unmask(options[k]) not in (";", "+"):
                     cmd_words.append(options[k])
                     k += 1
                 if cmd_words:
@@ -1489,13 +1880,21 @@ def check_segment(words, depth, cwd):
 
     if executable == "cd":
         target = options[0] if options else os.path.expanduser("~")
-        if target.startswith("-") or "$" in target or "`" in target or GSV in target:
+        prefix = [w for w in clean[:len(clean) - len(words)] if not ASSIGN_RE.match(w)]
+        if (
+            # env や nohup を前置きした形と、パスを指定した形は、このシェルの cwd を変えない
+            words[0] != "cd" or any(w != "command" for w in prefix)
+            or len(options) > 1 or target.startswith(("-", "+")) or GSV in target
+            or any(c in target for c in ("$", BT, "{") + GLOB_CHARS)
+            # ~- や ~+ など、シェルだけが解釈できる形
+            or (target.startswith("~") and os.path.expanduser(target) == target)
+        ):
             mark_unknown()
             STATE["cwd_unknown"] = True
             return None
         return resolve_path(target, cwd)
 
-    if executable in ("open", "explorer", "explorer.exe"):
+    if executable in ("open", "explorer.exe"):
         # open は引数なしでカレントディレクトリを開く。どちらも実在するフォルダ 1 つだけ許可する
         no_arg_ok = executable == "open" and not options and is_plain_dir(cwd)
         if not no_arg_ok and not (len(options) == 1 and is_openable_dir(options[0], cwd)):
@@ -1510,13 +1909,16 @@ def check_segment(words, depth, cwd):
         # GIT_SSH_COMMAND など、環境変数経由で外部コマンドや設定を差し込む形は確認する
         if any(ASSIGN_RE.match(w) and w.startswith("GIT_") for w in clean[:len(clean) - len(words)]):
             ask("Git の環境変数指定")
-        check_git(words)
+        check_git(words, cwd)
         return None
 
     if executable == "gh":
         check_gh(options, cwd)
         mark_unknown()
         return None
+
+    if executable in ("rm", "mv", "rmdir"):
+        STATE["removed"] = True
 
     if executable == "rm":
         recursive = False
@@ -1574,6 +1976,8 @@ def check_segment(words, depth, cwd):
             re.search(r"(\$ENV|\benv\b|\binput_filename\b)", a) for a in options
         ):
             block("jq による環境変数の参照は禁止されています")
+        if executable == "grep" and grep_reaches_secret(options, cwd):
+            mark_unknown()
         if executable == "sort" and any(
             abbreviates(a, "--compress-program") for a in options
         ):
@@ -1619,14 +2023,54 @@ def check_segment(words, depth, cwd):
             mark_unknown()
         return None
 
+    if STATE["script"] and may_hide_command(words):
+        ask(STATE["script"])
     mark_unknown()
+    for k, w in enumerate(words):
+        if unmask(w) in SEPARATORS:
+            # ssh などは引数をつなげて別のシェルに渡すため、引用符で囲んだ区切りの後ろもコマンドとして検査する
+            if words[k + 1:]:
+                check_segment(words[k + 1:], depth, cwd)
+            break
     return None
+
+PIPES = ("|", "|&")
+# 同時に追う cwd の数の上限
+MAX_CWDS = 8
+
+def split_states(states, op):
+    """演算子 op の次のコマンドが動く状態と、飛ばされる状態に分ける"""
+    if op not in ("&&", "||"):
+        return states, set()
+    running = {s for s in states if s[1] == (op == "&&")}
+    # 動く状態が 1 つもないと後ろのコマンドを検査できないため、すべての状態で動くとみなす
+    return (running, states - running) if running else (states, set())
+
+def fresh_states(cwds):
+    """区切りの直後など、直前の成否が次のコマンドに影響しない状態"""
+    return {(c, ok, True) for c in cwds for ok in (True, False)}
+
+def next_states(running, moved, uncertain):
+    """コマンドを実行した後の状態。moved は実行前の cwd から cd 先（cd でなければ None）への対応"""
+    out = set()
+    for before, _, likely in running:
+        after = moved[before]
+        if after is None:
+            out |= {(before, True, likely), (before, False, likely)}
+        elif uncertain:
+            out |= {(c, ok, likely) for c in (before, after) for ok in (True, False)}
+        else:
+            exists = os.path.isdir(after) and os.access(after, os.X_OK) and not STATE["removed"]
+            out |= {(after, True, likely), (before, False, likely and not exists)}
+    return out
 
 def check_text(text, depth, cwd):
     if depth > MAX_DEPTH:
         block("ラッパーの入れ子が深すぎるため実行をブロックしました")
     prep = preprocess(text)
     if prep is None:
+        if STATE["script"]:
+            ask(STATE["script"])
         # 解釈しきれない形。shlex は改行を区切りとせず、語中の # 以降も捨てるため、後続コマンドを検査できない
         if "\n" in text or "\r" in text or re.search(r"\S#", text):
             ask("改行またはコメント記号を含むコマンド")
@@ -1704,23 +2148,49 @@ def check_text(text, depth, cwd):
         chain.append((current, ""))
 
     pipeline_source = False
-    for idx, (words, sep_after) in enumerate(chain):
-        if not words:
-            if sep_after != "|" and sep_after != "|&":
+    # 各コマンドが動きうる状態の集合 {(cwd, 直前のコマンドが成功したか, 起こりうるか)}。
+    # cd の成否と && || をたどり、動きうるすべての cwd で検査する。起こりにくい失敗も、|| の後の検査のために残す
+    states = line_start = fresh_states([cwd])
+    running, skipped = states, set()
+    subshells = []
+    prev_sep = ""
+    for words, sep_after in chain:
+        if prev_sep not in PIPES:
+            running, skipped = split_states(states, prev_sep)
+        if words:
+            if prev_sep not in PIPES:
                 pipeline_source = False
-            continue
-        prev_sep = chain[idx - 1][1] if idx > 0 else ""
-        if prev_sep not in ("|", "|&"):
+            if pipeline_source:
+                name = first_command_name(words)
+                if name in SHELLS or INTERPRETER_RE.match(name):
+                    block("取得・復号した内容の直接実行は禁止されています")
+            if is_fetch_or_decode_words(words):
+                pipeline_source = True
+            piped = prev_sep in PIPES
+            moved = {c: check_segment(words, depth, c, piped) for c in sorted({s[0] for s in running})}
+            if sep_after not in PIPES:
+                # パイプの最後のコマンドの cd は、zsh では残り、bash では残らない
+                states = skipped | next_states(running, moved, prev_sep in PIPES)
+        elif sep_after not in PIPES:
             pipeline_source = False
-        if pipeline_source:
-            name = first_command_name(words)
-            if name in SHELLS or INTERPRETER_RE.match(name):
-                block("取得・復号した内容の直接実行は禁止されています")
-        if is_fetch_or_decode_words(words):
-            pipeline_source = True
-        new_cwd = check_segment(words, depth, cwd)
-        if new_cwd is not None and sep_after in (";", "&&"):
-            cwd = new_cwd
+
+        prev_sep = sep_after
+        if sep_after == "(":
+            subshells.append((running, skipped, line_start))
+            states = line_start = fresh_states(s[0] for s in running)
+        elif sep_after == ")":
+            if subshells:
+                # サブシェルの中の cd は外に残らない
+                running, skipped, line_start = subshells.pop()
+                states = skipped | {(c, ok, likely) for c, _, likely in running for ok in (True, False)}
+        elif sep_after in (";", "&"):
+            # & で裏に回したコマンドの cd も残らない
+            before = line_start if sep_after == "&" else states
+            states = line_start = fresh_states(c for c, _, likely in before if likely)
+        if len({s[0] for s in states}) > MAX_CWDS:
+            mark_unknown()
+            STATE["cwd_unknown"] = True
+            states = line_start = fresh_states([cwd])
 
 check_text(command, 0, cwd)
 

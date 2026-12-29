@@ -168,8 +168,8 @@
       }
     }
   },
-  "language": "Japanese",
   "outputStyle": "concise-ja",
+  "language": "Japanese",
   "effortLevel": "high",
   "autoUpdatesChannel": "latest",
   "tui": "fullscreen",
