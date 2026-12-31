@@ -878,7 +878,7 @@ require('lazy').setup({
     'coder/claudecode.nvim',
     dependencies = { 'folke/snacks.nvim' },
     opts = {
-      terminal_cmd = 'claude --agent evolver',
+      terminal_cmd = 'claude',
       -- herdr内ではClaudeをherdrの右ペインで動かす(上記herdr連携)。外では従来のnativeターミナル
       -- マウスドラッグでの範囲選択中、CursorMoved高頻度発火→selection_changedの
       -- WebSocket送信が詰まりread error(画面フリーズ)を誘発するため、selection

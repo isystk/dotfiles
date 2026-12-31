@@ -1,6 +1,6 @@
 ---
 name: impact-review
-description: Use when the user wants a change's blast radius and missing considerations reviewed beyond the diff lines - 「影響範囲を見て」「考慮漏れがないか」「仕様の抜けを確認して」「この変更の波及を調べて」「追随漏れがないか」. Works on local uncommitted diff (default), a commit ID or range, or a GitHub PR URL. Not for line-level bugs/style (code-review), vulnerabilities (security-review), all of these together (multi-review), or posting PR comments (github-pr-review).
+description: Use when the user wants a change's blast radius and missing considerations reviewed beyond the diff lines - 「影響範囲を見て」「考慮漏れがないか」「仕様の抜けを確認して」「この変更の波及を調べて」「追随漏れがないか」. Works on local uncommitted diff (default), a commit ID or range, or a GitHub PR URL. Not for line-level bugs/style (code-review), vulnerabilities (security-review), or posting PR comments (github-pr-review).
 ---
 
 # Impact Review（影響範囲・考慮漏れレビュー）
@@ -68,8 +68,8 @@ description: Use when the user wants a change's blast radius and missing conside
 
 ## 5. 出力
 
-- 単独で使うときは、`../multi-review/references/output-format.md` に従う。`NITS` は使わない（スタイル・命名は担当外）。
-- `multi-review` の担当として動くときは、呼び出し元が指定した形で指摘を返す。
+- 呼び出し元が指摘の返し方を指定した場合は、それに従う。
+- 指定がなければ、`references/output-format.md` に従う。`NITS` は使わない（スタイル・命名は担当外）。
 
 ## Common Mistakes
 

@@ -12,6 +12,9 @@ import { BarGrow } from "./motion/BarGrow";
 import { CandleForm, Ohlc } from "./motion/CandleForm";
 import { SplitCompare } from "./motion/SplitCompare";
 import { Spotlight } from "./motion/Spotlight";
+import { CardDeal } from "./motion/CardDeal";
+import { MarkerUnderline } from "./motion/MarkerUnderline";
+import { FlashZoom } from "./motion/FlashZoom";
 
 const SCENE = 90;
 
@@ -77,10 +80,35 @@ const useItems = (): { name: string; node: React.ReactNode }[] => {
         </>
       ),
     },
+    {
+      name: "CardDeal",
+      node: (
+        <CardDeal
+          x={cx - 450}
+          y={cy - 300}
+          from={{ x: cx - 140, y: H - 260 }}
+          cardW={280}
+          cardH={200}
+          start={6}
+          cards={Array.from({ length: 9 }, (_, k) => (
+            <div key={k} style={{ width: "100%", height: "100%", background: "#FFF8EA", color: "#2A2233", fontSize: 80, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>{k + 1}</div>
+          ))}
+        />
+      ),
+    },
+    { name: "MarkerUnderline", node: <MarkerUnderline x={cx} y={cy} text="送るだけ" color="#FFFFFF" marker="#D08A00" start={6} /> },
+    {
+      name: "FlashZoom",
+      node: (
+        <FlashZoom x={chart.x} y={chart.y} w={chart.width} h={chart.height} focus={{ x: chart.width * 0.75, y: chart.height * 0.4 }} at={[20, 40, 60]}>
+          <CandleForm candles={candles(20, 9, 1)} x={0} y={0} width={chart.width} height={chart.height} dur={0.01} />
+        </FlashZoom>
+      ),
+    },
   ];
 };
 
-export const CATALOG_FRAMES = 11 * SCENE;
+export const CATALOG_FRAMES = 14 * SCENE;
 
 /** 全部品を番号つきで 1 つずつ見せる一覧。絵コンテで「9番を使う」のように指定する */
 export const Catalog: React.FC = () => (

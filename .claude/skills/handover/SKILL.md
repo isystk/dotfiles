@@ -24,7 +24,7 @@ description: Use when ending a session, reaching a natural break point (a featur
 
 1. `{プロジェクトルート}/HANDOVER.md` が Git 管理対象外か `git check-ignore -q HANDOVER.md` で確認する（グローバルの excludesfile も含めて判定される）。無視されていなければ `.gitignore` に `HANDOVER.md` を追加する
 2. `date` コマンドで現在日時（ISO 8601）を取得する
-3. 下記フォーマットに沿って内容をまとめ、`{プロジェクトルート}/HANDOVER.md` へ**上書き保存**する（既存ファイルがあっても丸ごと置き換える）
+3. 「次にやること」は、前回からの繰り越しを含め、1項目ずつ成果物・INDEX・`git log` などで現状を確認してから書く。実施済みの項目は書かない。確認できない項目は、項目ごとに「未確認」と付ける。下記フォーマットに沿って内容をまとめ、`{プロジェクトルート}/HANDOVER.md` へ**上書き保存**する（既存ファイルがあっても丸ごと置き換える）
 
 ## ファイルフォーマット
 

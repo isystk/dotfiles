@@ -165,7 +165,8 @@ AI 連携や GitHub CLI のラッパー機能。
 | **動画**           | `yt-text`           | YouTube の字幕（手動を優先し、無ければ自動生成）とライブチャットを取得して表示。動画の要約・文字起こし・チャット分析に使う<br/>例：`run yt-text <URL>` / `run yt-text <URL> --summary`（`ai-cli` で要約。字幕とチャットを設定先の AI へ送信する） / `run yt-text <URL> --json --no-chat`<br/>オプション：`--langs ja,en` 字幕言語の優先順 `--no-subs` `--no-chat` `--chat-limit N` 表示件数の上限 `--chat-seconds N` 配信中のチャットを捕捉する秒数（既定 60） `--json` `--out DIR` 作業フォルダ（既定 `~/.cache/yt-text/<ID>`） `--cookies FILE` / `--cookies-from-browser SPEC`<br/>制約：チャットはライブ配信（アーカイブ含む）だけにある。配信終了直後の処理中は取得できない。自動字幕は誤変換を含む。字幕が無い動画は `run yt-dl <URL> --audio` → `run transcribe` で文字起こしする<br/>失敗時：`Sign in to confirm you're not a bot` は Cookie を渡す。`HTTP Error 429` は時間を置く。抽出の失敗は `mise upgrade pipx:yt-dlp` |
 |                  | `yt-dl`             | YouTube などの動画・配信アーカイブを `yt-dlp` で保存（yt-dlp が対応するほかのサイトも可）。既定は 1080p 以下の MP4（H.264 + AAC を優先）で、カレントに `投稿日_題名_ID.mp4` を作る<br/>例：`run yt-dl <URL>` / `run yt-dl <URL> -r 720 -o ~/Downloads` / `run yt-dl <URL> --audio`（MP3）<br/>オプション：`-r/--resolution` 解像度 `--audio` 音声のみ `-o/--out` 保存先フォルダ `--live-from-start` 配信中のライブを最初から保存 `-F` 選べる形式を一覧表示 `--dry-run` コマンドの表示だけ `--cookies FILE`（WSL から Windows のブラウザの Cookie は読めないことが多いので、書き出したファイルを使う。認証情報なので Git 管理下に置かない） `--cookies-from-browser SPEC`<br/>再生リスト付きの URL でも、その動画だけを保存する。DRM で保護された動画は保存できない。要 `yt-dlp`・`ffmpeg` |
 |                  | `yt-frames`         | 動画から静止画を抜き出し、`[時刻] 画像パス` を表示する。AI に画面の内容を確認させるときに使う（字幕は `yt-text`）。URL は `yt-dlp` で 720p 以下を保存してから処理し、手元の動画ファイルも渡せる<br/>例：`run yt-frames <URL>` / `run yt-frames out.mp4 -w 1024 --start 1:00 --end 2:00`<br/>オプション：`-n/--max-frames` 上限枚数（既定 30） `-w/--width` 画像の幅（既定 512） `--start` `--end` 範囲 `-o/--out` 出力先（既定 `~/.cache/yt-frames/<対象ごと>`。保存した動画もここに残る） `--cookies FILE` / `--cookies-from-browser SPEC`<br/>制約：場面の切り替わりと一定間隔で抜き出すため、短い表示や細かい文字の変化は拾えないことがある。要 `ffmpeg`（URL は `yt-dlp` も） |
-| **GitHub**         | `pr-gen`            | 差分から PR 説明文を生成して PR 作成                                  |
+|                  | `beats`             | BGM の拍の時刻（秒）を librosa で推定して JSON の配列に書き出し、BPM・拍の数・平均間隔（30fps のフレーム数）を表示する。動画の切り替えを拍に合わせるときに使う<br/>例：`run beats bgm.mp3 beats.json`<br/>制約：自動推定なので耳でも確認する。要 `uv`（librosa は初回実行時に取得） |
+| **GitHub**         | `pr-create`         | 差分から PR 説明文を生成して PR 作成                                  |
 |                  | `github`            | PR を選択して開く／チェックアウト／マージ／AI レビュー                          |
 |                  | `repos`             | `~/projects` 配下の全リポジトリを並列 fetch し、ブランチ・未コミット件数・ahead/behind を 1 行ずつ一覧表示（`status` の複数リポジトリ版）<br/>例：`run repos` / `run repos --no-fetch` / `run repos ~/work`<br/>ルート：既定 `~/projects`。環境変数 `REPOS_ROOT` か引数で変更。`--no-fetch` で fetch を省略。上流未設定のブランチは `-` 表示 |
 |                  | `branch-clean`      | カレントリポジトリのマージ済みローカルブランチを一覧し、確認後に削除（`git branch -d`）<br/>基準は `origin/HEAD`（無ければ `origin/main` → `origin/master`）。現在のブランチと main / master / develop は対象外<br/>注意：squash / rebase マージ済みブランチは検出されない（手動で `git branch -D`） |
@@ -236,9 +237,10 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 |                   | `github-pr-review`         | PR をレビューし、MUST / IMO / NITS / ASK のラベル付きでインラインコメントを投稿                |
 |                   | `github-pr-respond`        | PR の未解決レビュー指摘を修正して push し、各スレッドへ返信                              |
 |                   | `github-pr-knowledge`      | マージ済み PR とレビュー指摘から知見を抽出し、`CLAUDE.local.md` に蓄積                    |
-|                   | `multi-review`             | 影響範囲・バグ・脆弱性を3人のエージェントで並列にレビューし、結果を1つにまとめる                 |
+|                   | `pre-pr`                   | PR 前の確認。3観点のレビュー・テスト・フォーマットを、それぞれ確認してから実行                   |
 |                   | `impact-review`            | 変更の影響範囲と考慮漏れをレビュー（未コミット差分・コミット・PR）                             |
 |                   | `herdr-reviewr-open`       | 作業中、または別リポジトリの編集差分を herdr の reviewr プラグインで表示                    |
+|                   | `knowledge-keep`           | 作業で得た知見を `.claude/rules/*.local.md` に保存し、古いものを整理する（コード変更後に自動で実行） |
 | **計画・設計・文書**      | `grill-me`                 | 計画や設計について、共通理解になるまで一問一答で詰める                                      |
 |                   | `rule-template-sync`       | `rule-templates/` から、対象プロジェクトに必要なルールを選んで `.claude/rules/` に配置     |
 |                   | `issue-summary`            | チケットの URL などを読み、「要件・課題と対応案」の箇条書きを固定の書式でまとめる（チケット・報告用）           |
@@ -257,9 +259,12 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 |                   | `colab-video-gen`          | Google Colab の GPU（Wan2.2）で短い動画素材（音声なし）を生成                       |
 |                   | `agent-browser`            | agent-browser CLI でブラウザを操作する（ログイン済みプロファイルを使用）                    |
 |                   | `reverse-engineer-anything`| バイナリ・Electron・Web・APK などを REA で解析する                              |
-| **動画制作**          | `remotion-video-studio`    | 台本から縦型ショートを作る（Remotion + VOICEVOX + Docker）                      |
+|                   | `find-free-asset`          | 認証なしで取得できる画像・効果音・BGM を集め、出典とライセンスを記録する                       |
+| **動画制作**          | `remotion-video-studio`    | JSON の設定から縦型・横型・正方形の動画を作る（Remotion + VOICEVOX + Docker）    |
 |                   | `motion-graphics-kit`      | Remotion の動画に、矢印・強調枠・テロップなどの動きの部品を足す                          |
+|                   | `character-maker`          | 解説動画や資料で使うキャラクター画像（背景が透明の PNG）を作る                              |
 | **点検・保守**         | `privacy-review`           | 個人情報・プロジェクト固有データ・秘匿ファイルの混入を確認（秘密情報の検査は gitleaks）                    |
+|                   | `skill-fix`                | 使ったスキルの誤りや手順の抜けの修正案を示し、承認後に直す（`/skill-fix`）                    |
 |                   | `os-update-check`          | OS パッケージ・開発ツール（winget / brew / mise / npm / pip）の更新有無を確認            |
 |                   | `worker-ops`               | DeepSeek・GLM（z.ai）など安価モデルに作業（下書き・実装の叩き台・大量ファイルの機械的編集）を委任。機密情報を含む作業には使わない        |
 | **発信・マーケ**        | `x-post-writer`            | ブログ記事や文章を、X 用の単一ツイート（500文字以内）に整形                                |
@@ -268,4 +273,3 @@ mise でインストール（`.config/mise/config.toml`）。`herdr` はセッ�
 |                   | `content-strategy`         | 何を書くか・どれを優先するかのコンテンツ計画                                           |
 |                   | `copywriting`              | ホームページ・LP・料金ページ等の文章と見出しの作成・改稿                                   |
 |                   | `seo-audit`                | SEO の点検と、流入減・順位が上がらない原因の診断                                      |
-|                   | `ai-seo`                   | ChatGPT・AI Overviews などの AI 回答で引用・推奨されるための対策                        |

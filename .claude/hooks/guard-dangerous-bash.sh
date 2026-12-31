@@ -25,7 +25,7 @@ import sys
 import time
 
 # removed: このコマンドの中で削除・移動があったか（cd 先が残っているとは限らなくなる）
-STATE = {"all_allow": True, "asks": [], "cwd_unknown": False, "auto": False, "removed": False, "script": None}
+STATE = {"all_allow": True, "asks": [], "cwd_unknown": False, "auto": False, "removed": False, "script": None, "unread": False, "cmd": "", "ask_cmds": []}
 # auto mode のときは確認せず、auto mode の判定に任せる理由
 AUTO_DELEGATED_REASONS = {"リダイレクトによるファイル書き込み"}
 MAX_DEPTH = 4
@@ -48,9 +48,19 @@ def ask(reason):
     STATE["all_allow"] = False
     if reason not in STATE["asks"]:
         STATE["asks"].append(reason)
+    # ログ用に、理由になったコマンドの名前を覚える
+    name = STATE["cmd"] or "-"
+    if name not in STATE["ask_cmds"]:
+        STATE["ask_cmds"].append(name)
 
 def mark_unknown():
     STATE["all_allow"] = False
+
+def mark_unread():
+    """読み取れない形を記録する"""
+    STATE["unread"] = True
+    if STATE["script"]:
+        ask(STATE["script"])
 
 # JSON取得
 try:
@@ -1281,6 +1291,8 @@ GIT_ALLOW_SUBS = {
     "show-branch", "annotate", "version",
 }
 
+ARCHIVE_SAFE_OPT_RE = re.compile(r"-v|--verbose|-l|--list|--worktree-attributes|-[0-9]|--format=(tar|zip|tgz|tar\.gz)|--prefix=.*|--mtime=.*")
+
 def is_git_read_form(sub, args):
     """書き込みもできるサブコマンドのうち、参照だけの形か"""
     if sub == "reflog":
@@ -1298,7 +1310,7 @@ def check_git_inner(words):
         ask("git による外部コマンド実行")
     elif unknown and "push" in args:
         # 知らないオプションの値を、サブコマンドと読み違えている可能性がある
-        block("Git push は禁止されています")
+        ask("Git push の実行")
 
     for cfg in configs:
         key = cfg.split("=", 1)[0].strip().lower()
@@ -1318,9 +1330,6 @@ def check_git_inner(words):
         mark_unknown()
         return
 
-    if sub == "push":
-        block("Git push は禁止されています")
-
     # apply は、読み取りだけの指定がありほかの指定がない形だけ許可する。展開を含む引数は --apply になり得るため除く
     if sub == "apply":
         options = args[: args.index("--")] if "--" in args else args
@@ -1333,10 +1342,19 @@ def check_git_inner(words):
         ):
             return True
 
+    # archive は標準出力に出すだけの形を許可する。ファイル出力・外部通信・外部コマンドの指定を避けるため、指定できるオプションを限る
+    if sub == "archive":
+        options = args[: args.index("--")] if "--" in args else args
+        if all(
+            not a.startswith("-") or ARCHIVE_SAFE_OPT_RE.fullmatch(a) for a in options
+        ) and not any(c in a for a in args for c in "$`{*?["):
+            return True
+
     read_form = is_git_read_form(sub, args)
-    if sub in GIT_ALLOW_SUBS or sub == "fetch" or read_form:
-        # fetch は通信して参照を更新するため、許可の対象に含めない
-        allowed = sub in GIT_ALLOW_SUBS or read_form
+    network = sub in ("fetch", "ls-remote")
+    if sub in GIT_ALLOW_SUBS or network or read_form:
+        # 外部と通信するものは許可しない
+        allowed =sub in GIT_ALLOW_SUBS or read_form
         if any(abbreviates(a, "--output") for a in args):
             ask("git によるファイル出力")
         for a in args:
@@ -1345,7 +1363,7 @@ def check_git_inner(words):
                 # --text は --textconv の省略形ではなく、別の正規のオプション
                 or (a != "--text" and any(abbreviates(a, full) for full in GIT_EXEC_OPTS))
                 or (sub == "grep" and GREP_PAGER_RE.match(a))
-                or (sub == "fetch" and "::" in a)
+                or (network and "::" in a)
             ):
                 ask("git による外部コマンド実行")
                 break
@@ -1450,7 +1468,7 @@ def check_git_inner(words):
     ask(f"Git {sub} の実行")
 
 def check_git(words, cwd):
-    # 履歴・差分・内容を読むだけのサブコマンドだけ許可する。それ以外の参照系（branch / tag / remote / stash list / config --get / fetch）は既定判定に委ねる
+    # 履歴・差分・内容を読むだけのサブコマンドだけ許可する。それ以外の参照系（branch / tag / remote / stash list / config --get / fetch / ls-remote）は既定判定に委ねる
     if not check_git_inner(words):
         mark_unknown()
     sub, args, _, dirs, unknown = parse_git(words)
@@ -1597,7 +1615,8 @@ GH_REMOTE_VERBS = {
     "copy", "move", "revoke", "develop", "new",
 }
 
-# PR レビューの投稿だけは確認し、他のリモート変更はブロックする
+# PR の作成とレビュー投稿は確認、他のリモート変更は拒否
+GH_PR_CREATE_REASON = "gh による外部通信（PR の作成）"
 GH_REVIEW_REASON = "gh による外部通信（PR レビューの投稿）"
 # gh api でレビューの投稿とみなすエンドポイント
 GH_REVIEW_ENDPOINT_RE = re.compile(r"^/?repos/[^/]+/[^/]+/pulls/\d+/reviews(?:/\d+/events)?$")
@@ -1687,14 +1706,31 @@ def check_gh(options, cwd):
     if group in GH_LOCAL_GROUPS or len(positional) < 2:
         return
     action = positional[1]
-    # サブコマンドの前に他のオプションがあると、その値を action と読み違える恐れがあるためレビューとみなさない
-    if (group, action) == ("pr", "review") and not unknown_flag:
-        ask(GH_REVIEW_REASON)
-        return
+    # 未知のオプションの値を action と読み違えうるときは緩めない
+    if group == "pr" and not unknown_flag:
+        if action in ("create", "new"):
+            ask(GH_PR_CREATE_REASON)
+            return
+        if action == "review":
+            ask(GH_REVIEW_REASON)
+            return
     if action != "set-default" and any(p in GH_REMOTE_VERBS for p in action.split("-")):
         block("gh によるリモートの変更は禁止されています（手動で実行してください）")
 
 def check_segment(words, depth, cwd, piped=True):
+    # 入れ子の検査から戻ったら、呼び出し元のコマンド名に戻す
+    outer = STATE["cmd"]
+    # リダイレクトや env の検査は実行ファイルの確定前に確認を出すため、先に仮の名前を入れる
+    STATE["cmd"] = first_command_name([
+        w for i, w in enumerate(words)
+        if w not in REDIRECTS and (i == 0 or words[i - 1] not in REDIRECTS)
+    ])
+    try:
+        return inspect_segment(words, depth, cwd, piped)
+    finally:
+        STATE["cmd"] = outer
+
+def inspect_segment(words, depth, cwd, piped):
     """1 つのコマンドを検査する。piped は、標準入力がパイプから来るか（分からないときは True）"""
     original = words
     # grep の --exclude は読まないファイルの指定なので、秘密パスとして扱わない
@@ -1702,8 +1738,8 @@ def check_segment(words, depth, cwd, piped=True):
         w for w in original
         if original[0] != "grep" or not w.startswith(("--exclude=", "--exclude-dir="))
     ], cwd)
-    if STATE["script"] and any(w in ("<(", ">(") for w in original):
-        ask(STATE["script"])
+    if any(w in ("<(", ">(") for w in original):
+        mark_unread()
 
     clean = []
     stdin_from = []
@@ -1747,6 +1783,7 @@ def check_segment(words, depth, cwd, piped=True):
         return None
 
     executable = words[0].rsplit("/", 1)[-1]
+    STATE["cmd"] = executable
     options = words[1:]
     check_executable_path(words[0])
 
@@ -2023,8 +2060,8 @@ def check_segment(words, depth, cwd, piped=True):
             mark_unknown()
         return None
 
-    if STATE["script"] and may_hide_command(words):
-        ask(STATE["script"])
+    if may_hide_command(words):
+        mark_unread()
     mark_unknown()
     for k, w in enumerate(words):
         if unmask(w) in SEPARATORS:
@@ -2194,15 +2231,20 @@ def check_text(text, depth, cwd):
 
 check_text(command, 0, cwd)
 
+# push の deny はないため、読み取れない形でも確認する
+if STATE["unread"] and re.search(r"(?<![\w-])git(?!\w)", command) and re.search(r"push(?!\w)", command):
+    STATE["cmd"] = "git"
+    ask("Git push の実行")
+
 if STATE["asks"]:
-    # 何が確認に回りやすいかを後で集計するための記録（コマンドの引数は残さず、理由と先頭のコマンド名だけ）
+    # 何が確認に回りやすいかを後で集計するための記録（コマンドの引数は残さず、理由と、理由になったコマンド名だけ）
     try:
         log_path = os.environ.get("GUARD_ASK_LOG") or os.path.expanduser("~/.claude/logs/guard-asks.log")
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         with open(log_path, "a", encoding="utf-8") as f:
             f.write("%s\t%s\t%s\n" % (
                 datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
-                first_command_name(tokenize_quiet(command)) or "-",
+                " / ".join(STATE["ask_cmds"]),
                 " / ".join(STATE["asks"]),
             ))
     except Exception:

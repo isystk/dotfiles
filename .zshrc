@@ -113,6 +113,8 @@ alias history='history -t "%F %T"'
 alias diff='diff --color=auto'
 alias copy='nocorrect copy_clipboard'
 alias open='nocorrect open_browser'
+alias ccc='claude --continue'
+alias ccr='claude --resume'
 
 # --- 8. External Tools ---
 # miseの設定

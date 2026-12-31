@@ -1,6 +1,6 @@
 ---
 name: motion-graphics-kit
-description: Remotion で作る解説動画・ショート動画に、注釈の矢印、ロック枠、数値のスクランブル、タイプライター、花字テロップ、線の描画、パン・ズーム、棒グラフの伸長、ローソク足の形成、左右比較、スポットライトといった「モーション部品」を足すスキル。mg-styles-15（MIT）の技法を、依存の少ない Remotion コンポーネントに再実装して同梱している。題材は問わない（チャートの注釈、指標の強調、図解など）。「注釈の矢印を動かしたい」「ここを囲って強調したい」「テロップを弾ませたい」「比較して見せたい」「周りを暗くして強調したい」「ローソク足ができる様子を見せたい」「Remotion に動きの部品を足したい」等の依頼で使用する。動画の企画・台本・画面の撮影は対象外。
+description: Remotion で作る解説動画・ショート動画に、注釈の矢印、ロック枠、数値のスクランブル、タイプライター、花字テロップ、線の描画、パン・ズーム、棒グラフの伸長、ローソク足の形成、左右比較、スポットライト、カードを配る、マーカー下線、白フラッシュで寄るといった「モーション部品」を足すスキル。mg-styles-15（MIT）と video-shotcraft（Apache-2.0）の技法を、依存の少ない Remotion コンポーネントに再実装して同梱している。題材は問わない（チャートの注釈、指標の強調、図解など）。「注釈の矢印を動かしたい」「ここを囲って強調したい」「テロップを弾ませたい」「比較して見せたい」「周りを暗くして強調したい」「ローソク足ができる様子を見せたい」「カードを並べて見せたい」「下線を引いて強調したい」「フラッシュで寄りたい」「Remotion に動きの部品を足したい」等の依頼で使用する。動画の企画・台本・画面の撮影は対象外。
 ---
 
 # モーション部品スキル（motion-graphics-kit）
@@ -26,9 +26,16 @@ Remotion の動画プロジェクトへ、解説でよく使う動きの部品�
 | `CandleForm` | ローソク足が値を動かしながら 1 本ずつ形成。値動きの再現 | 自作 |
 | `SplitCompare` | 2 パネルが滑り込み、判定マークが出る。左右（縦型は上下）比較 | 自作 |
 | `Spotlight` | 周囲を暗くして 1 点を強調。矩形・円、途中で解除可 | 自作 |
+| `CardDeal` | 束からカードを 1 枚ずつ配って格子に並べる。「たくさん作れる」「一覧がある」 | video-shotcraft `deck-deal-flyin` |
+| `MarkerUnderline` | 文字が出たあと、蛍光マーカーの下線が引かれる。要点の一言 | video-shotcraft `marker-underline-title` |
+| `FlashZoom` | 白フラッシュのたびに段階的に寄る。決めの場面。拡大するので大きい画像を使う。`at` は BGM の拍（`run beats`）に合わせる | video-shotcraft `beat-cut-moves` |
 | `easing.ts` | イージング、`pop`、決定論的な乱数 `hash`、`useF`、`DONE` | 共通 |
 
 スタイルごとの特徴と技法の要約は `references/styles.md`。
+
+## 演出を追加で取り込むとき
+
+欲しい演出が無いときは、[video-shotcraft のギャラリー](https://vincentwei1021.github.io/video-shotcraft/)でカードを選ぶ。リポジトリ（https://github.com/Vincentwei1021/video-shotcraft ）は一時フォルダに取得し、`references/shots/` のカードと `demos/` の見本を読んで、この kit の部品の書き方で書き直して末尾に追加する（見本は 16:9 の架空素材向け）。取得したものはスキルとして導入せず、同梱スクリプトも実行しない。
 
 ## 一覧デモ（カタログ）
 
@@ -105,5 +112,7 @@ npx remotion render src/index.tsx Catalog <出力先>/catalog.mp4
 技法は `mg-styles-15`（https://github.com/Vincentwei1021/mg-styles-15 ）の Cyberpunk HUD、Line Art、Variety Captions、Sticker Explainer のスタイルから、色・フレーム数・イージングなどの考え方を参考にした再実装。コードそのものは流用していない。
 
 参考元は MIT License（Copyright (c) 2026 Vincentwei1021）。
+
+`CardDeal`、`MarkerUnderline`、`FlashZoom` は `video-shotcraft`（https://github.com/Vincentwei1021/video-shotcraft 、Apache License 2.0）の演出レシピの考え方とパラメータをもとに書き直した。
 
 Remotion 自体のライセンスは、会社の規模や用途によって有償になる場合がある。商用で使う前に https://www.remotion.dev/docs/license で確認する。

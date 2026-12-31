@@ -168,11 +168,16 @@ case "${1:-help}" in
         "${SCRIPT_DIR}/yt_frames.py" "${@:2}"
         ;;
 
+    ## BGMの拍の時刻を推定してJSONに書き出す（<BGM> <出力.json>／librosa）
+    beats)
+        "${SCRIPT_DIR}/beats.py" "${@:2}"
+        ;;
+
     #[GitHub]
 
     ## 差分からPR説明文を生成してPR作成
-    pr-gen)
-        "${SCRIPT_DIR}/pr-gen.sh"
+    pr-create)
+        "${SCRIPT_DIR}/pr-create.sh"
         ;;
 
     ## PRを選択して開く／チェックアウト／マージ／AIレビュー
@@ -424,7 +429,7 @@ case "${1:-help}" in
         check req curl       "HTTP取得"
         check req rsync      "backup / エディタ設定同期"
         check req jq         "JSON処理"
-        check req gh         "github / pr-gen"
+        check req gh         "github / pr-create"
         check req docker     "docker / mysql / wordpress"
         check req python3    "各種Pythonスクリプト / serve"
         check req mise       "ツール管理"
@@ -438,7 +443,7 @@ case "${1:-help}" in
         check opt shellcheck "シェルスクリプト静的解析"
         check opt ffmpeg    "Claude Code スキル (動画・画面キャプチャ) / audio-rec (wav・mp3変換)"
         check opt uv        "transcribe / web-shot (初回セットアップ)"
-        check opt ai-cli     "pr-gen / blog-thumb"
+        check opt ai-cli     "pr-create / blog-thumb"
         check opt claude     "Claude Code"
         check opt play       "tts (音声再生・SoX)"
         check opt mysql      "mysql"

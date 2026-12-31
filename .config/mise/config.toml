@@ -22,6 +22,7 @@ php = "8.4.25"
 "npm:tree-sitter-cli" = "latest"
 herdr = "latest"
 rust = "stable"
+ffmpeg = "8"
 
 [hooks]
 # Gemini 等の API 通信スクリプトに必要 (mise i 実行後に mise 管理下の Python へ導入)

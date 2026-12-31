@@ -7,13 +7,13 @@
 #   1. 比較対象のリモートブランチを選択（fetch --prune を実行して最新化）
 #   2. プロジェクトのPRテンプレート（存在すれば）を読み込み
 #   3. 指定ブランチと現在のHEADの差分（diff）を抽出
-#   4. ai-cliコマンド（pr-genテンプレート）でPRのタイトルと本文を生成
+#   4. ai-cliコマンド（pr-createテンプレート）でPRのタイトルと本文を生成
 #   5. 内容を確認後、git push と gh pr create を実行
 #
 # 前提条件:
 #   - utils.sh (select_from_list関数) が存在すること
 #   - ai-cli コマンドおよび GitHub CLI (gh) がインストール・認証済みであること
-#   - ai-cli に "pr-gen" というプロンプトテンプレートが登録されていること
+#   - ai-cli に "pr-create" というプロンプトテンプレートが登録されていること
 # ==============================================================================
 
 source "$(dirname "$0")/utils.sh"
@@ -63,7 +63,7 @@ $DIFF_STAT
 $DIFF_CONTENT"
 
 # AIで生成と表示
-FULL_OUTPUT=$(echo "$DATA" | ai-cli -t pr-gen)
+FULL_OUTPUT=$(echo "$DATA" | ai-cli -t pr-create)
 PR_TITLE=$(echo "$FULL_OUTPUT" | head -n 1 | sed 's/^[#[:space:]]*//')
 PR_BODY=$(echo "$FULL_OUTPUT" | sed '1,2d')
 

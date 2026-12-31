@@ -36,7 +36,6 @@ dotfiles.default_mode = "symlink"
 "~/.claude/settings.json"  = { source = ".claude/settings.json" }
 "~/.claude/hooks"          = { source = ".claude/hooks" }
 "~/.claude/statusline.sh"  = { source = ".claude/statusline.sh" }
-"~/.claude/agents"         = { source = ".claude/agents" }
 "~/.claude/skills"         = { source = ".claude/skills" }
 "~/.claude/output-styles"  = { source = ".claude/output-styles" }
 # Serena

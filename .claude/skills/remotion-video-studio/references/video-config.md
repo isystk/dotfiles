@@ -1,6 +1,6 @@
 # video.config.json リファレンス
 
-動画 1 本の内容は、すべて `video.config.json` に書きます。Remotion のコードを変更する必要はありません。
+動画 1 本の内容は、すべて `video.config.json` に書きます。用意されていない見た目は、[独自シーン](#独自シーン)で足せます。
 型定義は [`remotion/src/types/VideoConfig.ts`](../remotion/src/types/VideoConfig.ts)、描画は [`DynamicVideo.tsx`](../remotion/src/compositions/DynamicVideo.tsx) が担当します。
 動くサンプルは [`examples/sample/video.config.json`](../examples/sample/video.config.json) です。
 
@@ -41,10 +41,12 @@
 
 | 項目 | 必須 | 説明 |
 |---|---|---|
-| `id` | ○ | Composition の ID。作品ごとに重複しない名前にします。`make render-work` がこの ID で書き出します |
-| `fps` | ○ | フレームレート。ショート動画では 30 が標準です |
-| `width` / `height` | ○ | 解像度。縦型は 1080 / 1920 です |
+| `id` | ○ | Composition の ID。作品ごとに重複しない名前にします。英数字・漢字・ハイフンが使えます（`_` は使えません） |
+| `fps` | ○ | フレームレート。30 が標準です |
+| `width` / `height` | ○ | 解像度（偶数）。縦型 1080×1920、横型 1920×1080、正方形 1080×1080 など |
 | `durationSec` | ○ | 動画の長さ（秒） |
+
+この 5 項目以外は省略できます。字幕・エンドカードなどの大きさは、短い辺を 1080px とした値で、解像度に合わせて拡大・縮小します。
 
 ### `bgm`（任意）
 
@@ -59,11 +61,12 @@
 
 | 項目 | 対象 | 説明 |
 |---|---|---|
-| `type` | 共通 | `"video"` または `"image"` |
-| `path` | 共通 | 素材のパス |
+| `type` | 共通 | `"video"`・`"image"`・`"scene"` |
+| `path` | video / image | 素材のパス |
 | `startSec` / `endSec` | 共通 | 表示する区間（秒） |
 | `opacity` | 共通 | 不透明度（0〜1、既定 1）。オーバーレイ映像は 0.25 前後が目安です |
 | `volume` | video | 映像の音量（既定 0。BGM とナレーションを別に扱うため通常は 0） |
+| `name` / `props` | scene | [独自シーン](#独自シーン)の名前と、渡す値 |
 | `loop` | video | `true` で素材が区間より短いときに繰り返します。AI 生成クリップのように短い素材の延長に使います |
 
 `image` は区間のあいだ、ゆっくりズームします（1.0 倍 → 1.08 倍）。
@@ -73,7 +76,7 @@
 | 項目 | 説明 |
 |---|---|
 | `path` | 音声ファイルのパス |
-| `startSec` | 再生を始める秒数。直前の音声の長さ（`ffprobe` で測った実測値）から決めます |
+| `startSec` | 再生を始める秒数。`make narrate` を使うと自動で入ります。手で書く場合は、直前の音声の長さ（`ffprobe` で測った実測値）から決めます |
 | `volume` | 音量（既定 1） |
 
 ### `subtitles[]`（字幕）
@@ -83,7 +86,7 @@
 | `startSec` / `endSec` | 表示区間（秒）。前後 5 フレームでフェードします |
 | `text` | 字幕。`\n` で改行します |
 
-画面の上から 38% の位置に、80px の白文字で表示します。1080px 幅では 1 行 11 文字前後が目安で、超えると折り返します。
+縦型は画面の上から 38% の位置、横型と正方形は下側に、80px の白文字で表示します。1 行の目安は、縦型と正方形で 11 文字前後、横型で 22 文字前後です。
 
 ### `endcard`（最後の画面）
 
@@ -124,7 +127,44 @@
 | 共有の映像クリップ | `assets/clips/` | `current/clips/<ファイル名>` |
 | 共有の画像（ロゴなど） | `assets/images/` | `current/images/<ファイル名>` |
 
-取り込み時に、すべての mp4 を `faststart` 形式に変換します。ファイルが見つからなくてもエラーにならず、描画時に初めて欠落が分かります。素材の置き忘れに注意してください。
+`current/` の下にサブフォルダは作れません。取り込み時に設定を検査し、素材の置き忘れや書き間違いがあれば一覧を表示して止まります。すべての mp4 は `faststart` 形式に変換します。
+
+## `narration`（台本から音声を作る）
+
+`make narrate WORK=works/〇〇` が、台詞ごとに VOICEVOX で音声を作り、次の内容を `video.config.json` に書き込みます。
+
+- `audioTracks`: 作った音声（`audio/narration_01.wav` から連番）
+- `subtitles`: 台詞ごとの字幕（`"auto": true` が付きます）
+- `endcard.startSec` と `durationSec`: 最後の音声の後にエンドカードを表示し、その長さは変えません。エンドカードが無ければ、最後の音声の 0.5 秒後で終わります
+
+もう一度実行すると、前回作った音声と字幕だけを作り直します。手で書いた音声と字幕は残ります。`layers` の秒数は変えないので、必要に応じて直してください。
+
+| 項目 | 説明 |
+|---|---|
+| `speaker` | 話者のスタイル ID（`make voicevox-speakers` で確認。省略時は 1） |
+| `startSec` | 最初の台詞を始める秒数（省略時は 0） |
+| `gapSec` | 台詞の間の秒数（省略時は 0.3） |
+| `lines[].text` | 読み上げる文章 |
+| `lines[].subtitle` | 字幕（省略時は `text`。`""` で字幕なし） |
+| `lines[].speaker` | この台詞だけの話者 |
+
+## 独自シーン
+
+React コンポーネントを `layers[]` から呼び出せます。
+
+```json
+{ "type": "scene", "name": "BarChart", "startSec": 0, "endSec": 6, "props": { "title": "例" } }
+```
+
+- 置き場所は、`scenes/`（共有）か `works/〇〇/scenes/`（その動画だけ）です。同じ名前があれば、作業フォルダ側を使います
+- 大文字で始まる `.tsx` がシーンになります（`BarChart.tsx` → `"name": "BarChart"`）。default export してください
+- 補助のファイルは、小文字で始まる名前にするか、サブフォルダに置きます
+- import できるのは、`react`、`remotion`、`remotion/package.json` にあるパッケージ、シーンのフォルダ内のファイルです
+- `useCurrentFrame()` は、レイヤーの `startSec` を 0 とします
+- シーンは画面全体に描画します。解像度は `useVideoConfig()` で調べます
+- シーンを直したら、`make copy-assets WORK=...` を実行し直します
+
+例は [`examples/custom-scene`](../examples/custom-scene) と [`examples/finance`](../examples/finance) にあります。
 
 ## Infographic コンポジション
 
@@ -132,8 +172,8 @@
 作った PNG は `layers` の `image` として使えます。
 
 ```bash
-docker compose -f docker/docker-compose.yml exec remotion bash -c \
-  'cd /workspace/remotion && npx remotion still src/index.ts Infographic /workspace/output/card.png --props=/workspace/works/card.props.json'
+echo '{"template":"list","title":"注意点","items":["一つ目","二つ目"]}' > works/card.json
+make infographic PROPS=works/card.json OUT=output/card.png
 ```
 
 `--props` に渡す JSON の `template` で見た目を選びます。
@@ -145,16 +185,12 @@ docker compose -f docker/docker-compose.yml exec remotion bash -c \
 | `compare` | `title`, `left{head, body}`, `right{head, body}` | 左右の比較 |
 | `list` | `title`, `items[]` | 注意点などのリスト |
 | `summary` | `title`, `headline` | まとめの見出し |
-| `priceBoard` | `title`, `updatedAt`, `rows[{symbol, usd, jpy, change}]`, `news[]` | 銘柄・価格・騰落率の一覧 |
-| `newsCard` | `page`, `headline`, `summary`, `source` | ニュース 1 件のカード |
 
 共通の項目は次のとおりです。
 
 | 項目 | 説明 |
 |---|---|
-| `bg` | 背景パターンを決める数値（同じ値なら同じ背景） |
-| `bgImage` | 背景に敷く画像のパス（`remotion/public/` 基準）。指定すると `bg` は使いません |
-| `brand` | `priceBoard` / `newsCard` の上部に出す名前。省略すると表示しません |
-| `credit` | `priceBoard` の最下部に出す出典表記。省略すると表示しません |
+| `bgImage` | 背景に敷く画像のパス（`remotion/public/` 基準） |
+| `width` / `height` | 解像度（省略時は 1080 / 1920） |
 
-`priceBoard` と `newsCard` は、データ提供元の利用規約と出典表記の要件を確認してから使ってください。
+価格一覧やニュースカードは、[`examples/finance`](../examples/finance) の独自シーンを使います。

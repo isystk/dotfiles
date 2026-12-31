@@ -12,6 +12,8 @@ allowed-tools: Read, Glob, Grep, Edit, Write, Bash, TodoWrite, ToolSearch, mcp__
 2. If you have not yet read the Serena Instructions Manual in this session, call `mcp__serena__initial_instructions` and follow it — it overrides any stale habits.
 3. If the manual reports onboarding has not been performed, call `mcp__serena__onboarding` before task work.
 
+Never add a project to `trusted_project_path_patterns` in `.serena/serena_config.yml` on your own judgment.
+
 ## Reading Code (symbol-first)
 
 * Discovery: `Glob` (names) / `Grep` (content) are allowed for discovery only. All follow-up reads go through Serena.

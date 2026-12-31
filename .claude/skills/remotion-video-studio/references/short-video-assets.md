@@ -2,7 +2,7 @@
 
 台本は `script-writer` スキルで作る。この文書は、そのときに渡す指定と、台本から作るものをまとめる。
 
-コマンドは、GitHub（https://github.com/isystk/remotion-video-studio）から clone したリポジトリのルートで実行する。`works/`・`output/`・`assets/` の中身は Git 管理外で、共有素材は各自で用意する。
+コマンドは、テンプレートを展開した（または clone した）フォルダのルートで実行する。`works/`・`output/`・`assets/` の中身は Git 管理外で、共有素材は各自で用意する。
 
 ## 1. script-writer に渡す指定
 
@@ -84,9 +84,11 @@ Flow のクリップは 1 本最大 8 秒で、Remotion の `loop` で延長す�
 
 `assets/clips/` に流用できるクリップがある区間は、新規生成が不要と書く。
 
-### VOICEVOX 音声生成コマンド
+### VOICEVOX 音声生成
 
-台本のナレーションを、区分ごとに 1 つずつ出力する。
+台本のナレーションとテロップを、区分ごとに 1 行ずつ `video.config.json` の `narration.lines`（`text` と `subtitle`）に書いて `make narrate WORK=works/...` を実行する。秒数は自動で入るので、台本の想定秒数を結果に合わせて更新する。
+
+`01_hook.wav` のように区分名のファイルが必要な場合だけ、次の形で 1 つずつ作る（秒数は手で書く）。
 
 ```bash
 make up   # VOICEVOX サーバーを起動（未起動の場合）
@@ -96,8 +98,6 @@ WORK=works/{YYYY-MM-DD}_{タイトル}
 make voicevox-gen TEXT="{hook のナレーション}" OUT=$WORK/audio/01_hook.wav SPEAKER={話者ID}
 # 02_problem 〜 06_disclaimer も同じ形で出力する
 
-# 生成後に実測の秒数を確認し、台本の想定秒数を更新する
-ffprobe -v quiet -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 $WORK/audio/01_hook.wav
 ```
 
 ナレーションは、VOICEVOX が自然に読めるように句読点と改行を整える。
