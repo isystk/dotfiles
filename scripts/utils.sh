@@ -91,6 +91,8 @@ get_diff_files() {
 # OSに応じてURLをブラウザで開く関数
 # 引数: 開きたいURL
 open_browser() {
+    # 引数なしはカレントディレクトリを開く
+    [ $# -eq 0 ] && set -- .
     if [ -n "$IS_MAC" ]; then
         /usr/bin/open "$@"
     elif [ -n "$IS_WSL" ]; then
@@ -99,20 +101,6 @@ open_browser() {
         powershell.exe -Command "Start-Process '$escaped'"
     elif [ -n "$IS_LINUX" ]; then
         xdg-open "$@"
-    else
-        echo "Unsupported OS"
-    fi
-}
-
-# OSに応じてパスをエクスプローラーで開く関数
-# 引数: 開きたいフォルダパス
-open_explorer() {
-    if [ -n "$IS_MAC" ]; then
-        open "${1:-.}"
-    elif [ -n "$IS_WSL" ]; then
-        explorer.exe "${1:-.}"
-    elif [ -n "$IS_LINUX" ]; then
-        xdg-open "${1:-.}"
     else
         echo "Unsupported OS"
     fi

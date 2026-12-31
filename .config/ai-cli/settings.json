@@ -19,7 +19,8 @@
     },
     "templates": {
       "blog-thumb": "chatgpt",
-      "blog-thumb-image": "chatgpt"
+      "blog-thumb-image": "chatgpt",
+      "ai-review": "claude"
     }
   }
 }

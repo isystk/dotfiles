@@ -1,6 +1,6 @@
 ---
 name: colab-video-gen
-description: Google Colab の GPU で動画生成モデル Wan2.2 を動かし、テキストプロンプトから短い動画素材(MP4、音声なし)を生成してローカルに保存するスキル。「動画を生成して」「動画素材を作って」「YouTube 用の素材動画を生成」「Colab で動画生成」等の依頼で使用する。
+description: Google Colab の GPU で動画生成モデル Wan2.2 を動かし、テキストプロンプトから短い動画素材(MP4、音声なし)を生成してローカルに保存するスキル。「動画素材を作って」「YouTube 用の素材動画を生成」「Colab で動画生成」等の依頼で使用する。動画1本の企画・台本・編集は対象外。
 ---
 
 # Colab Video Gen Skill

@@ -1,2 +1,3 @@
 toggle_placement = "tab"        # split | overlay | zoomed | tab
 navigator_position = "bottom"   # right | bottom | left | top
+diff_view = "split"             # unified | split

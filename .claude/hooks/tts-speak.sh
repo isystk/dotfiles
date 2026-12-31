@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stop hook: 最終応答の先頭部分を読み上げる。合成・再生は scripts/tts.sh が行う（run tts と共通）
 # 無効化: run tts off（~/.claude/tts-off を作成。スキル tts でも切替可）
-# 要約: 応答末尾の <!-- tts: 要約 --> を優先して読む（CLAUDE.md の指示で Claude が付与）
+# 要約: 応答末尾の <!-- 要約: ... --> を優先して読む（CLAUDE.md の指示で Claude が付与）
 # 調整(環境変数): TTS_MAX_CHARS(既定200)。声・エンジンの調整は scripts/tts.sh を参照
 
 set -uo pipefail
@@ -34,8 +34,8 @@ if not text:
     except Exception:
         pass
     text = last
-# 応答末尾の読み上げ用要約 <!-- tts: ... --> があれば最後の1つだけを読む（無ければ従来どおり本文先頭）
-tags = re.findall(r"<!--\s*tts:\s*(.*?)\s*-->", text, flags=re.S)
+# 応答末尾の要約 <!-- 要約: ... --> があれば最後の1つだけを読む（無ければ従来どおり本文先頭）
+tags = re.findall(r"<!--\s*要約:\s*(.*?)\s*-->", text, flags=re.S)
 if tags and tags[-1].strip():
     text = tags[-1]
 else:

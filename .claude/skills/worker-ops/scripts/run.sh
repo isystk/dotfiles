@@ -46,8 +46,17 @@ case "$provider" in
     default_fast_model="glm-5.3-flash[1m]"
     ;;
   *)
-    echo "WORKER_PROVIDER は deepseek|glm（WORKER_BASE_URL 直指定なら未知プロバイダも可）" >&2
-    exit 2
+    # 未知プロバイダは WORKER_BASE_URL 直指定時のみ許可する（モデル名などは WORKER_* で指定）
+    if [[ -n "${WORKER_BASE_URL:-}" ]]; then
+      default_base_url="$WORKER_BASE_URL"
+      default_key=""
+      default_key_file=""
+      default_model=""
+      default_fast_model=""
+    else
+      echo "WORKER_PROVIDER は deepseek|glm（WORKER_BASE_URL 直指定なら未知プロバイダも可）" >&2
+      exit 2
+    fi
     ;;
 esac
 
@@ -86,7 +95,11 @@ case "$mode" in
       "Edit(**/.git/**)" "Write(**/.git/**)"
       "Edit(**/.husky/**)" "Write(**/.husky/**)"
       # git の出力先指定・外部 diff 実行オプション（任意ファイル書込み・任意コマンド実行）
+      # オプションの順序を変えて回避されないよう、位置に依存しないパターンも併記する
       "Bash(git diff --output*)" "Bash(git diff --ext-diff*)" "Bash(git log --output*)" "Bash(git log --ext-diff*)"
+      "Bash(*--output*)" "Bash(*--ext-diff*)"
+      # --no-index は任意ファイルを読み取れるため禁止する
+      "Bash(git diff *--no-index*)"
     )
     ;;
   *) echo "mode は read|edit|full" >&2; exit 2 ;;
@@ -117,16 +130,30 @@ for name in HOME PATH USER LOGNAME SHELL LANG LC_ALL LC_CTYPE TERM TMPDIR TZ \
   [[ -n "${!name:-}" ]] && safe_env+=("$name=${!name}")
 done
 
+# 未知プロバイダではモデル未指定になりうるため、空の変数・オプションは渡さない
+model_env=()
+if [[ -n "$model" ]]; then
+  model_env+=(
+    ANTHROPIC_MODEL="$model"
+    ANTHROPIC_DEFAULT_OPUS_MODEL="$model"
+    ANTHROPIC_DEFAULT_SONNET_MODEL="$model"
+  )
+fi
+if [[ -n "$default_fast_model" ]]; then
+  model_env+=(
+    ANTHROPIC_DEFAULT_HAIKU_MODEL="$default_fast_model"
+    CLAUDE_CODE_SUBAGENT_MODEL="$default_fast_model"
+  )
+fi
+model_args=()
+[[ -n "$model" ]] && model_args=(--model "$model")
+
 exec env -i "${safe_env[@]}" \
   ANTHROPIC_BASE_URL="$base_url" \
   ANTHROPIC_API_KEY="$api_key" \
-  ANTHROPIC_MODEL="$model" \
-  ANTHROPIC_DEFAULT_OPUS_MODEL="$model" \
-  ANTHROPIC_DEFAULT_SONNET_MODEL="$model" \
-  ANTHROPIC_DEFAULT_HAIKU_MODEL="$default_fast_model" \
-  CLAUDE_CODE_SUBAGENT_MODEL="$default_fast_model" \
+  ${model_env[@]+"${model_env[@]}"} \
   claude -p --bare \
-  --model "$model" \
+  ${model_args[@]+"${model_args[@]}"} \
   --allowedTools "${tools[@]}" \
   --disallowedTools \
     ${extra_deny[@]+"${extra_deny[@]}"} \

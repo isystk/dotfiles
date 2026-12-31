@@ -8,7 +8,11 @@
 
 set -uo pipefail
 
-SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+# macOS 標準の readlink は -f 非対応なので、失敗時はディレクトリ解決で代替する
+SELF="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || true)"
+if [ -z "$SELF" ]; then
+    SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+fi
 SCRIPT_DIR="$(dirname "$SELF")"
 DICT_DIR="${SCRIPT_DIR%/scripts}/.config/voicevox"
 FLAG="$HOME/.claude/tts-off"
@@ -253,7 +257,9 @@ save_audio() { # $1=テキストファイル $2=出力先
     local out="$2" url wav
     TEXT_FILE="$1"
     # EXIT trap は関数を抜けた後に動くので、後片付けするパスはグローバルに持つ
-    TMP_WAV="$(mktemp "$STATE_DIR/claude-tts.XXXXXX.wav")"
+    # BSD の mktemp はテンプレート末尾が X でないと失敗するため、拡張子は後から付ける
+    TMP_WAV="$(mktemp "$STATE_DIR/claude-tts.XXXXXX")"
+    TMP_WAV="$TMP_WAV.wav"
     TMP_MP3="${TMP_WAV%.wav}.mp3"
     trap 'rm -f "$TEXT_FILE" "$TMP_WAV" "$TMP_MP3"' EXIT
     wav="$TMP_WAV"
@@ -370,6 +376,12 @@ cmd_status() {
         echo "再生: 再生中"
     else
         echo "再生: なし"
+    fi
+    # 未導入だと英単語が未変換のまま渡り、VOICEVOX が1文字ずつ読む
+    if python3 -c 'import alkana, e2k' 2>/dev/null; then
+        echo "英単語のカタカナ化: 有効"
+    else
+        echo "英単語のカタカナ化: 無効（python3 -m pip install alkana e2k で有効化）"
     fi
 }
 

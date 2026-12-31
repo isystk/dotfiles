@@ -124,6 +124,16 @@ case "${1:-help}" in
         "${SCRIPT_DIR}/qr.py" "${@:2}"
         ;;
 
+    ## PCのスピーカー出力（システム音声）を録音（Windows/WSL。--micで自分の声も合成／-s 秒数／Ctrl+C／stopで停止）
+    audio-rec)
+        "${SCRIPT_DIR}/audio_rec.py" "${@:2}"
+        ;;
+
+    ## 音声・動画ファイルをローカルWhisperで文字起こし（--srt／-m モデル／-l 言語）
+    transcribe)
+        "${SCRIPT_DIR}/transcribe.py" "${@:2}"
+        ;;
+
     #[変換]
 
     ## 画像をWeb用に最適化（1200px・圧縮・EXIF削除）
@@ -131,21 +141,43 @@ case "${1:-help}" in
         "${SCRIPT_DIR}/image_opt.py" "${@:2}"
         ;;
 
-    ## Webページを画像に変換
+    ## WebページをPNG・PDFに保存（--pdf／-o 出力先／--mobile／-w 幅）
     web-shot)
         "${SCRIPT_DIR}/web_shot.py" "${@:2}"
         ;;
 
-    ## 画像をPDFに変換
-    image-to-pdf)
-        "${SCRIPT_DIR}/image_to_pdf.py" "${@:2}"
+    ## 2つのWebページ・画像を比べ、変わった部分を赤く表示（--ignore 除外範囲／--threshold 許容%）
+    web-diff)
+        "${SCRIPT_DIR}/web_diff.py" "${@:2}"
+        ;;
+
+    #[動画]
+
+    ## YouTubeの字幕・ライブチャットを取得（--summary でAI要約／--json）
+    yt-text)
+        "${SCRIPT_DIR}/yt_text.py" "${@:2}"
+        ;;
+
+    ## YouTubeなどの動画・配信アーカイブを保存（-r 解像度／--audio 音声のみ／-o 保存先）
+    yt-dl)
+        "${SCRIPT_DIR}/yt_dl.py" "${@:2}"
+        ;;
+
+    ## 動画から静止画を抜き出し時刻とパスを表示（URL・ファイル／-n 上限／-w 幅／--start・--end）
+    yt-frames)
+        "${SCRIPT_DIR}/yt_frames.py" "${@:2}"
+        ;;
+
+    ## BGMの拍の時刻を推定してJSONに書き出す（<BGM> <出力.json>／librosa）
+    beats)
+        "${SCRIPT_DIR}/beats.py" "${@:2}"
         ;;
 
     #[GitHub]
 
     ## 差分からPR説明文を生成してPR作成
-    pr-gen)
-        "${SCRIPT_DIR}/pr-gen.sh"
+    pr-create)
+        "${SCRIPT_DIR}/pr-create.sh"
         ;;
 
     ## PRを選択して開く／チェックアウト／マージ／AIレビュー
@@ -376,30 +408,6 @@ case "${1:-help}" in
         esac
         ;;
 
-    antigravity)
-        case "${2}" in
-
-            ## Antigravityの設定ファイルをバックアップ
-            backup)
-                pushd "${BASE_DIR}/editors/Antigravity"
-                ./rsync.sh pull
-                popd
-                ;;
-
-            ## Antigravityの設定ファイルをリストア
-            restore)
-                pushd "${BASE_DIR}/editors/Antigravity"
-                ./rsync.sh push
-                popd
-                ;;
-
-            *)
-                usage >&2
-                exit 1
-                ;;
-        esac
-        ;;
-
     #[メンテナンス]
 
     ## 依存コマンドを一括チェック
@@ -421,7 +429,7 @@ case "${1:-help}" in
         check req curl       "HTTP取得"
         check req rsync      "backup / エディタ設定同期"
         check req jq         "JSON処理"
-        check req gh         "github / pr-gen"
+        check req gh         "github / pr-create"
         check req docker     "docker / mysql / wordpress"
         check req python3    "各種Pythonスクリプト / serve"
         check req mise       "ツール管理"
@@ -433,8 +441,9 @@ case "${1:-help}" in
         check opt git-secrets "コミット時の機密検査"
         check opt gitleaks   "コミット時の機密検査 / secrets-scan"
         check opt shellcheck "シェルスクリプト静的解析"
-        check opt ffmpeg    "Claude Code スキル (動画・画面キャプチャ)"
-        check opt ai-cli     "pr-gen / blog-thumb"
+        check opt ffmpeg    "Claude Code スキル (動画・画面キャプチャ) / audio-rec (wav・mp3変換)"
+        check opt uv        "transcribe / web-shot (初回セットアップ)"
+        check opt ai-cli     "pr-create / blog-thumb"
         check opt claude     "Claude Code"
         check opt play       "tts (音声再生・SoX)"
         check opt mysql      "mysql"

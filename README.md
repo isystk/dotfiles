@@ -122,7 +122,7 @@ sudo apt update && sudo apt install -y zsh fzy git-lfs ripgrep
 │   ├── nvim/             # Neovim設定
 │   ├── voicevox/         # VOICEVOX読み辞書設定
 │   └── wsl/              # WSL設定 (wsl.conf, resolv.conf)
-├── .gemini               # Gemini&Antigravity設定
+├── .gemini               # Gemini設定
 ├── .github                # PRテンプレート等
 ├── .gitconfig            # Git設定
 ├── .gitignore / .gitignore_global # Git除外設定
@@ -130,7 +130,6 @@ sudo apt update && sudo apt install -y zsh fzy git-lfs ripgrep
 ├── .setenv.mac / .wsl / .linux / .local.example # OS固有の環境変数
 ├── .zshrc                # Zsh設定
 ├── editors/              # 開発エディタ設定（各ディレクトリのrsync.sh push/pullで手動反映）
-│   ├── Antigravity/      # Antigravity設定
 │   ├── PhpStorm/         # PhpStorm設定
 │   └── VSCode/           # VSCode設定
 ├── mac/                  # macOS固有設定 (mise.mac.toml / install.sh 実行時のみ反映)
@@ -156,7 +155,7 @@ sudo apt update && sudo apt install -y zsh fzy git-lfs ripgrep
 
 * **AIエージェント用ルールファイルの運用**: `.claude/rule-templates/` に、Claude Code / Gemini CLI / Codex CLI 共通で使う言語・フレームワーク別ルール（PHP、JavaScript、Docker等）のテンプレートを配置しています。以前は `~/.claude/rules` としてシンボリックリンクで全プロジェクトへグローバル公開していましたが、クラウド実行環境（`~/.claude` が存在しない）でルールが参照できない問題があったため廃止しました。新規プロジェクトでルールを使う場合は、このテンプレートを各リポジトリの `.claude/rules/`（Gemini CLIは `.agent/rules/`）へ `cp` し、プロジェクト固有ルールとしてGit管理してください。
 * **秘匿情報の管理**: APIキー等は `.gitignore` 対象の `.zshrc.local` や `.setenv.local` を各自作成して記述してください。Git認証情報は `.gitconfig.local`（`.gitconfig.local.example` を複製）でOS別の `credential.helper`（`osxkeychain` / `manager` / `cache` 等）を設定してください。
-* **変更後の事前チェック (重要)**: 本リポジトリの設定やスクリプトを変更・更新した後は、Claude Code のスキル **`check-privacy-and-secrets`** を実行（例: 「プライベート情報や特定プロジェクトの情報が含まれていないかチェックして」と指示）し、APIキー・個人情報・個別プロジェクト依存のコードが誤って混入していないか事前チェックを行ってください。
+* **変更後の事前チェック (重要)**: 本リポジトリの設定やスクリプトを変更・更新した後は、Claude Code のスキル **`privacy-review`** を実行（例: 「プライベート情報や特定プロジェクトの情報が含まれていないかチェックして」と指示）し、APIキー・個人情報・個別プロジェクト依存のコードが誤って混入していないか事前チェックを行ってください。
 * **Nerd Font**: Neovim (neo-tree.nvim / nvim-web-devicons) のファイルアイコン表示に、[Nerd Fonts](https://www.nerdfonts.com/) のパッチ済みフォントが必要です。未設定の場合、アイコン部分が文字化けまたは豆腐（□）表示になります。
   * **🍎 Mac**: `brew install --cask font-hack-nerd-font` を実行後、ターミナルアプリ（iTerm2 / Terminal.app等）のフォント設定で `Hack Nerd Font` を選択してください。
   * **🪟 WSL (Windows Terminal)**: 描画はWSL内ではなく**Windows側アプリ**が担当するため、Windows側でフォントを導入します。

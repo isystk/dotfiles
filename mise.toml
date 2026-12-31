@@ -36,17 +36,16 @@ dotfiles.default_mode = "symlink"
 "~/.claude/settings.json"  = { source = ".claude/settings.json" }
 "~/.claude/hooks"          = { source = ".claude/hooks" }
 "~/.claude/statusline.sh"  = { source = ".claude/statusline.sh" }
-"~/.claude/agents"         = { source = ".claude/agents" }
 "~/.claude/skills"         = { source = ".claude/skills" }
+"~/.claude/output-styles"  = { source = ".claude/output-styles" }
 # Serena
 "~/.serena/contexts/claude-code-multi.yml" = { source = ".claude/serena/claude-code-multi.yml" }
 
-# Gemini / Antigravity
+# Gemini
 "~/.gemini/GEMINI.md"       = { source = ".gemini/GEMINI.md" }
 "~/.gemini/settings.json"   = { source = ".gemini/settings.json" }
 # .gemini/skills は ~/.claude/skills 経由のリンクで初回は存在しないため、実体を指す
 "~/.gemini/skills"          = { source = ".claude/skills" }
-"~/.gemini/antigravity/mcp_config.json" = { source = ".claude/mcp_config.json" }
 
 # Codex
 "~/.codex/AGENTS.md"  = { source = ".codex/AGENTS.md" }
@@ -76,6 +75,11 @@ if [ -n "$ts_root" ]; then
   fi
 fi
 '''
+
+[tasks.test]
+description = "Claude Code フックと設定のテストを実行"
+dir = "{{config_root}}"
+run = "python3 -m unittest discover -s .claude/tests -p 'test_*.py' -v"
 
 [tasks."setup:mcp"]
 description = "Claude の MCP サーバーを .claude/mcp_config.json から登録（登録済みはスキップ）"
